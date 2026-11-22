@@ -88,6 +88,8 @@ class AppController {
     document.getElementById('ws-pane-assembly').style.display = (wsId === 'ws-assembly') ? 'block' : 'none';
     document.getElementById('ws-pane-dh').style.display = (wsId === 'ws-dh') ? 'block' : 'none';
     document.getElementById('ws-pane-control').style.display = (wsId === 'ws-control') ? 'block' : 'none';
+    const settingsPane = document.getElementById('ws-pane-settings');
+    if (settingsPane) settingsPane.style.display = (wsId === 'ws-settings') ? 'block' : 'none';
 
     const leftPanel = document.getElementById('left-panel');
     const rightPanel = document.getElementById('right-panel');
@@ -121,6 +123,15 @@ class AppController {
       this.deselectPart();
       this.viewport.attachGizmoTo(this.robot.tcpTarget);
       this.updateHUDStatus('Môi trường Điều Khiển & Lập Trình: Kéo mũi TCP hoặc trượt góc khớp J1-J6', 'normal');
+    } else if (wsId === 'ws-settings') {
+      leftPanel.style.width = '360px';
+      rightPanel.style.display = 'none';
+      resizerRight.style.display = 'none';
+      if (btnToggleRight) btnToggleRight.style.display = 'none';
+      this.robot.setDHJointAxesVisible(false);
+      this.deselectPart();
+      this.viewport.detachGizmo();
+      this.updateHUDStatus('Cài Đặt: Điều chỉnh lề an toàn, bán kính robot và thông số thuật toán né vật cản', 'normal');
     }
 
     setTimeout(() => this.viewport.onResize(), 20);

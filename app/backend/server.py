@@ -183,7 +183,9 @@ def _load_model_into_runtime(model_id: str) -> dict:
         "joint_limits": dh_parol6.JOINT_LIMITS_DEG,
         "saved_stls": saved_stls,
         "tcp_offset": data.get("tcp_offset", {"x": 0, "y": 0, "z": 65, "roll": 0, "pitch": 0, "yaw": 0}),
-        "workcell_objects": data.get("workcell_objects", [])
+        "workcell_objects": data.get("workcell_objects", []),
+        "waypoints": data.get("waypoints", []),
+        "saved_trajectories": data.get("saved_trajectories", [])
     }
 
 
@@ -209,7 +211,9 @@ def _save_active_model_to_disk(extra_data: dict = None, model_id: str = None, mo
         "dh_table": get_dh_table_deg(),
         "link_offsets": get_link_offsets(),
         "tcp_offset": existing.get("tcp_offset", {"x": 0, "y": 0, "z": 65, "roll": 0, "pitch": 0, "yaw": 0}),
-        "workcell_objects": existing.get("workcell_objects", [])
+        "workcell_objects": existing.get("workcell_objects", []),
+        "waypoints": existing.get("waypoints", []),
+        "saved_trajectories": existing.get("saved_trajectories", [])
     }
     if extra_data:
         meta.update(extra_data)
@@ -325,6 +329,9 @@ class AvoidanceRequest(BaseModel):
     tcp_offset: list[float] | None = None
     safety_margin_mm: float = 15.0
     link_radii: list[float] | None = None
+    max_iters: int = 2000
+    time_budget_sec: float = 4.0
+    floor_z_mm: float = 5.0
 
 
 @app.post("/api/plan_avoidance")
@@ -337,7 +344,10 @@ def plan_avoidance_endpoint(req: AvoidanceRequest):
         req.obstacles,
         req.tcp_offset,
         req.safety_margin_mm,
-        link_radii=req.link_radii
+        max_iters=req.max_iters,
+        link_radii=req.link_radii,
+        time_budget_sec=req.time_budget_sec,
+        floor_z_mm=req.floor_z_mm
     )
     return res
 
@@ -391,6 +401,8 @@ class SaveModelRequest(BaseModel):
     tcp_offset: dict | None = None
     copy_stls_from_active: bool = True
     workcell_objects: list[dict] | None = None
+    waypoints: list[dict] | None = None
+    saved_trajectories: list[dict] | None = None
 
 
 @app.post("/api/models/save")
@@ -419,6 +431,10 @@ def save_robot_model(req: SaveModelRequest):
         extra["tcp_offset"] = req.tcp_offset
     if req.workcell_objects is not None:
         extra["workcell_objects"] = req.workcell_objects
+    if req.waypoints is not None:
+        extra["waypoints"] = req.waypoints
+    if req.saved_trajectories is not None:
+        extra["saved_trajectories"] = req.saved_trajectories
     _save_active_model_to_disk(extra_data=extra or None, model_id=target_id, model_name=req.model_name)
 
     profile = _load_model_into_runtime(target_id)
@@ -574,7 +590,9 @@ def export_model_bundle(model_id: str):
         "link_offsets": meta.get("link_offsets", get_link_offsets()),
         "tcp_offset": meta.get("tcp_offset", {"x": 0, "y": 0, "z": 65, "roll": 0, "pitch": 0, "yaw": 0}),
         "stls_base64": stls_b64,
-        "workcell_objects": meta.get("workcell_objects", [])
+        "workcell_objects": meta.get("workcell_objects", []),
+        "waypoints": meta.get("waypoints", []),
+        "saved_trajectories": meta.get("saved_trajectories", [])
     }
     return JSONResponse(content=bundle)
 
@@ -611,7 +629,9 @@ async def import_model_bundle(request: Request):
     _save_active_model_to_disk(
         extra_data={
             "tcp_offset": tcp_offset,
-            "workcell_objects": body.get("workcell_objects", [])
+            "workcell_objects": body.get("workcell_objects", []),
+            "waypoints": body.get("waypoints", []),
+            "saved_trajectories": body.get("saved_trajectories", [])
         },
         model_id=model_id,
         model_name=model_name
@@ -626,6 +646,22 @@ async def import_model_bundle(request: Request):
 @app.get("/api/robot_profile")
 def get_robot_profile():
     return _load_model_into_runtime(_get_active_model_id())
+
+
+class WaypointsSaveRequest(BaseModel):
+    model_id: str | None = None
+    waypoints: list[dict]
+    saved_trajectories: list[dict] | None = None
+
+
+@app.post("/api/models/waypoints")
+def save_model_waypoints(req: WaypointsSaveRequest):
+    target_id = req.model_id.strip() if req.model_id and req.model_id.strip() else _get_active_model_id()
+    extra = {"waypoints": req.waypoints}
+    if req.saved_trajectories is not None:
+        extra["saved_trajectories"] = req.saved_trajectories
+    _save_active_model_to_disk(extra_data=extra, model_id=target_id)
+    return {"success": True, "model_id": target_id, "count": len(req.waypoints)}
 
 
 class DHUpdateRequest(BaseModel):

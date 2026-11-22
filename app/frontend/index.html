@@ -74,6 +74,9 @@
       <button class="ws-tab" data-ws="ws-control">
         🎮 3. Điều Khiển & Lập Trình
       </button>
+      <button class="ws-tab" data-ws="ws-settings">
+        ⚙️ 4. Cài Đặt
+      </button>
     </div>
 
     <!-- RIGHT: USB & E-STOP -->
@@ -301,6 +304,62 @@
           </div>
         </div>
 
+        <!-- TAB 4: SETTINGS (Cài đặt né vật cản & mô phỏng) -->
+        <div id="ws-pane-settings" class="ws-pane" style="display: none;">
+          <div class="section-card">
+            <div class="section-title">
+              <span>🛡️ Cài Đặt Thuật Toán Né Vật Cản</span>
+            </div>
+            <div class="section-body" style="display: flex; flex-direction: column; gap: 10px; font-size: 12px;">
+              <div>
+                <label style="display: flex; justify-content: space-between; color: var(--text-dim); margin-bottom: 3px;">
+                  <span>Lề an toàn quanh cánh tay (mm):</span>
+                  <span style="color: #fbbf24;">Mặc định: 15</span>
+                </label>
+                <input type="number" id="cfg-avoid-margin" class="num-input" style="width: 100%; text-align: left;" min="0" max="60" step="1" value="15">
+                <div style="font-size: 10px; color: var(--text-dim); margin-top: 2px;">Giảm xuống 5–10 mm nếu vật cản đặt sát cánh tay hoặc lối đi hẹp.</div>
+              </div>
+
+              <div>
+                <label style="display: flex; justify-content: space-between; color: var(--text-dim); margin-bottom: 3px;">
+                  <span>Hệ số bán kính thân robot (Scale):</span>
+                  <span style="color: #fbbf24;">Mặc định: 1.0</span>
+                </label>
+                <input type="number" id="cfg-avoid-radius-scale" class="num-input" style="width: 100%; text-align: left;" min="0.5" max="1.5" step="0.05" value="1.0">
+                <div style="font-size: 10px; color: var(--text-dim); margin-top: 2px;">&lt; 1.0 để thu gọn vùng bao quanh khớp khi cần lách khe hẹp; &gt; 1.0 để né rộng hơn.</div>
+              </div>
+
+              <div>
+                <label style="display: flex; justify-content: space-between; color: var(--text-dim); margin-bottom: 3px;">
+                  <span>Khoảng hở sàn tối thiểu Z (mm):</span>
+                  <span style="color: #fbbf24;">Mặc định: 5</span>
+                </label>
+                <input type="number" id="cfg-avoid-floor-z" class="num-input" style="width: 100%; text-align: left;" min="-50" max="100" step="1" value="5">
+              </div>
+
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                <div>
+                  <label style="font-size: 11px; color: var(--text-dim); display: block; margin-bottom: 3px;">Số lần thử RRT:</label>
+                  <input type="number" id="cfg-avoid-max-iters" class="num-input" style="width: 100%; text-align: left;" min="300" max="6000" step="100" value="2000">
+                </div>
+                <div>
+                  <label style="font-size: 11px; color: var(--text-dim); display: block; margin-bottom: 3px;">Giới hạn giây/đoạn:</label>
+                  <input type="number" id="cfg-avoid-time-budget" class="num-input" style="width: 100%; text-align: left;" min="1" max="15" step="0.5" value="4.0">
+                </div>
+              </div>
+
+              <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; padding-top: 4px;">
+                <input type="checkbox" id="cfg-auto-avoid-on-sim" checked>
+                <span>Tự động tìm đường né vật cản khi bấm <b>▶ Chạy Mô Phỏng</b></span>
+              </label>
+
+              <button id="btn-reset-avoid-settings" class="btn" style="width: 100%; justify-content: center; margin-top: 4px;">
+                🔄 Khôi Phục Cài Đặt Mặc Định
+              </button>
+            </div>
+          </div>
+        </div>
+
       </div>
     </aside>
 
@@ -502,6 +561,16 @@
             <span id="waypoint-count" style="font-size: 10px; color: var(--accent);">0 Điểm</span>
           </div>
           <div class="section-body">
+            <!-- Kho lưu trữ các quỹ đạo đã lập trình -->
+            <div style="display: flex; gap: 4px; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+              <select id="saved-trajectory-select" class="num-input" style="flex: 1; text-align: left; font-size: 11px;">
+                <option value="">-- Quỹ đạo đã lưu (0) --</option>
+              </select>
+              <button id="btn-save-trajectory" class="btn" style="padding: 3px 6px; font-size: 10px; border-color: #38bdf8; color: #38bdf8;" title="Lưu quỹ đạo hiện tại thành chương trình để mở lại sau">💾 Lưu</button>
+              <button id="btn-load-trajectory" class="btn" style="padding: 3px 6px; font-size: 10px;" title="Nạp quỹ đạo đã lưu">📂 Mở</button>
+              <button id="btn-delete-trajectory" class="btn btn-danger" style="padding: 3px 6px; font-size: 10px;" title="Xóa quỹ đạo đang chọn">✕</button>
+            </div>
+
             <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px;">
               <button id="btn-add-movej" class="btn" style="flex: 1; padding: 4px 6px;">+ MoveJ</button>
               <button id="btn-add-movel" class="btn" style="flex: 1; padding: 4px 6px;">+ MoveL</button>
@@ -528,6 +597,18 @@
               <button id="btn-clear-waypoints" class="btn btn-danger" style="padding: 6px 8px;" title="Xóa toàn bộ điểm">
                 🗑
               </button>
+            </div>
+
+            <!-- Khung hiển thị đoạn lệnh G-code né vật cản vừa sinh -->
+            <div id="generated-code-box" style="display: none; margin-top: 8px; padding: 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(251, 191, 36, 0.45);">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <span style="font-size: 11px; font-weight: 600; color: #fbbf24;">📜 Đoạn lệnh quỹ đạo đã sinh</span>
+                <div style="display: flex; gap: 4px;">
+                  <button id="btn-copy-gcode" class="btn" style="padding: 2px 6px; font-size: 10px;">📋 Copy</button>
+                  <button id="btn-close-gcode" class="btn" style="padding: 2px 6px; font-size: 10px;">✕</button>
+                </div>
+              </div>
+              <textarea id="generated-code-text" readonly style="width: 100%; height: 110px; background: #020617; color: #e2e8f0; border: 1px solid rgba(255,255,255,0.1); border-radius: 4px; font-family: monospace; font-size: 10px; padding: 6px; resize: vertical;"></textarea>
             </div>
           </div>
         </div>

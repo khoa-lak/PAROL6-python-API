@@ -165,7 +165,9 @@ class STLManager {
           link_offsets: this.robot.linkOffsets,
           tcp_offset: this.robot.tcpOffset,
           copy_stls_from_active: true,
-          workcell_objects: this.getWorkcellPayload()
+          workcell_objects: this.getWorkcellPayload(),
+          waypoints: window.trajectoryManager ? window.trajectoryManager.waypoints : [],
+          saved_trajectories: window.trajectoryManager ? window.trajectoryManager.savedTrajectories : []
         })
       });
       const saveData = await saveRes.json();
@@ -269,6 +271,10 @@ class STLManager {
     } else {
       this.restoreWorkcellObjects([]);
     }
+
+    if (window.trajectoryManager) {
+      window.trajectoryManager.restoreWaypoints(profile.waypoints, this.activeModelId, profile.saved_trajectories);
+    }
     if (profile.tcp_offset) {
       this.robot.setTCPOffset(profile.tcp_offset);
     }
@@ -300,6 +306,10 @@ class STLManager {
       this.restoreWorkcellObjects(profile.workcell_objects);
     } else {
       this.restoreWorkcellObjects([]);
+    }
+
+    if (window.trajectoryManager) {
+      window.trajectoryManager.restoreWaypoints(profile.waypoints, this.activeModelId, profile.saved_trajectories);
     }
 
     const nameInput = document.getElementById('assembly-model-name');

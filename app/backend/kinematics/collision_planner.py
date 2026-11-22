@@ -106,14 +106,15 @@ def is_config_collision_free(
     tcp_offset: list[float] | None = None,
     link_radius_mm: float = 35.0,
     safety_margin_mm: float = 15.0,
-    link_radii: list[float] | None = None
+    link_radii: list[float] | None = None,
+    floor_z_mm: float = 5.0
 ) -> bool:
     """Checks if all robot link segments + TCP clear ALL obstacle AABBs / sub-boxes and floor."""
     pts = compute_skeleton_points(joints_deg, dh_table, tcp_offset)
 
     # Check floor clearance from J2 onwards
     for p in pts[2:]:
-        if p[2] < 5.0:
+        if p[2] < floor_z_mm:
             return False
 
     if not obstacles:
@@ -176,7 +177,8 @@ def is_segment_collision_free(
     tcp_offset: list[float] | None = None,
     step_deg: float = 5.0,
     safety_margin_mm: float = 15.0,
-    link_radii: list[float] | None = None
+    link_radii: list[float] | None = None,
+    floor_z_mm: float = 5.0
 ) -> bool:
     qa = np.array(q_a, dtype=np.float64)
     qb = np.array(q_b, dtype=np.float64)
@@ -185,53 +187,29 @@ def is_segment_collision_free(
     for i in range(steps):
         t = i / (steps - 1)
         q = (qa + t * (qb - qa)).tolist()
-        if not is_config_collision_free(q, dh_table, obstacles, tcp_offset, safety_margin_mm=safety_margin_mm, link_radii=link_radii):
+        if not is_config_collision_free(q, dh_table, obstacles, tcp_offset, safety_margin_mm=safety_margin_mm, link_radii=link_radii, floor_z_mm=floor_z_mm):
             return False
     return True
 
 
-def plan_collision_free_joint_path(
-    start_q: list[float],
-    goal_q: list[float],
+def _run_rrt_connect(
+    qa: np.ndarray,
+    qb: np.ndarray,
+    limits: list[list[float]],
     dh_table: list[dict],
     obstacles: list[dict],
-    tcp_offset: list[float] | None = None,
-    safety_margin_mm: float = 15.0,
-    max_iters: int = 2000,
-    link_radii: list[float] | None = None
-) -> dict:
-    """
-    Plans a collision-free joint-space path from start_q to goal_q using RRT-Connect
-    followed by greedy shortcut smoothing.
-    """
-    if not obstacles:
-        return {"success": True, "direct_clear": True, "path": [start_q, goal_q], "message": "Không có vật cản."}
-
-    obstacles = _prepare_obstacles(obstacles)
+    tcp_offset: list[float] | None,
+    margin_mm: float,
+    link_radii: list[float] | None,
+    max_iters: int,
+    time_budget_sec: float,
+    floor_z_mm: float = 5.0
+) -> list[np.ndarray] | None:
     t_start = time.monotonic()
-    time_budget_sec = 4.0
-
-    if not is_config_collision_free(start_q, dh_table, obstacles, tcp_offset, safety_margin_mm=safety_margin_mm, link_radii=link_radii):
-        return {"success": False, "direct_clear": False, "path": [], "message": "Điểm xuất phát đang va chạm với vật cản!"}
-
-    if not is_config_collision_free(goal_q, dh_table, obstacles, tcp_offset, safety_margin_mm=safety_margin_mm, link_radii=link_radii):
-        return {"success": False, "direct_clear": False, "path": [], "message": "Điểm đích đang va chạm với vật cản!"}
-
-    # Fast check: is direct MoveJ already collision-free?
-    if is_segment_collision_free(start_q, goal_q, dh_table, obstacles, tcp_offset, safety_margin_mm=safety_margin_mm, link_radii=link_radii):
-        return {"success": True, "direct_clear": True, "path": [start_q, goal_q], "message": "Đường đi thẳng không chạm vật cản."}
-
-    limits = [
-        [float(dh_table[i].get("min_deg", -180.0)), float(dh_table[i].get("max_deg", 180.0))]
-        for i in range(6)
-    ]
-
-    qa = np.array(start_q, dtype=np.float64)
-    qb = np.array(goal_q, dtype=np.float64)
-
     tree_a = [{"q": qa, "parent": -1}]
     tree_b = [{"q": qb, "parent": -1}]
-    step_size = 22.0
+    step_size = 24.0
+    q_mid = 0.5 * (qa + qb)
 
     def nearest_idx(tree, q_target):
         dists = [float(np.linalg.norm(n["q"] - q_target)) for n in tree]
@@ -257,26 +235,32 @@ def plan_collision_free_joint_path(
     for it in range(max_iters):
         if it % 20 == 0 and (time.monotonic() - t_start) > time_budget_sec:
             break
-        if it % 5 == 0:
+        r_pick = it % 10
+        if r_pick in (0, 5):
             q_rand = qb if (it % 2 == 0) else qa
+        elif r_pick in (2, 7):
+            # Bias around midpoint with varied shoulder/elbow (J1..J3) to arc over/around obstacles
+            q_rand = q_mid.copy()
+            q_rand[0] = np.clip(q_mid[0] + random.uniform(-110.0, 110.0), limits[0][0], limits[0][1])
+            q_rand[1] = np.clip(q_mid[1] + random.uniform(-65.0, 35.0), limits[1][0], limits[1][1])
+            q_rand[2] = np.clip(q_mid[2] + random.uniform(-70.0, 70.0), limits[2][0], limits[2][1])
         else:
             q_rand = np.array([random.uniform(limits[j][0], limits[j][1]) for j in range(6)], dtype=np.float64)
 
         idx_a = nearest_idx(tree_a, q_rand)
         q_new_a = steer(tree_a[idx_a]["q"], q_rand)
 
-        if is_segment_collision_free(tree_a[idx_a]["q"].tolist(), q_new_a.tolist(), dh_table, obstacles, tcp_offset, safety_margin_mm=safety_margin_mm, link_radii=link_radii):
+        if is_segment_collision_free(tree_a[idx_a]["q"].tolist(), q_new_a.tolist(), dh_table, obstacles, tcp_offset, safety_margin_mm=margin_mm, link_radii=link_radii, floor_z_mm=floor_z_mm):
             new_idx_a = len(tree_a)
             tree_a.append({"q": q_new_a, "parent": idx_a})
 
-            # Try connecting tree_b to q_new_a
             idx_b = nearest_idx(tree_b, q_new_a)
             q_cur_b = tree_b[idx_b]["q"]
             connected = False
 
             for _ in range(12):
                 q_next_b = steer(q_cur_b, q_new_a)
-                if not is_segment_collision_free(q_cur_b.tolist(), q_next_b.tolist(), dh_table, obstacles, tcp_offset, safety_margin_mm=safety_margin_mm, link_radii=link_radii):
+                if not is_segment_collision_free(q_cur_b.tolist(), q_next_b.tolist(), dh_table, obstacles, tcp_offset, safety_margin_mm=margin_mm, link_radii=link_radii, floor_z_mm=floor_z_mm):
                     break
                 cur_parent_b = idx_b if q_cur_b is tree_b[idx_b]["q"] else (len(tree_b) - 1)
                 tree_b.append({"q": q_next_b, "parent": cur_parent_b})
@@ -290,22 +274,15 @@ def plan_collision_free_joint_path(
                 path_b = extract_path(tree_b, len(tree_b) - 1)
                 path_b.reverse()
                 raw_path = path_a + path_b[1:]
-                # If tree_a started from goal, reverse
                 if np.allclose(raw_path[0], qb) and not np.allclose(qa, qb):
                     raw_path.reverse()
                 found_path = raw_path
                 break
 
-        # Swap trees for bidirectional balance
         tree_a, tree_b = tree_b, tree_a
 
     if found_path is None:
-        return {
-            "success": False,
-            "direct_clear": False,
-            "path": [],
-            "message": "Không tìm thấy đường đi né vật cản khả thi (thử giảm lề an toàn hoặc dời vật cản)."
-        }
+        return None
 
     # Greedy shortcut smoothing to minimize number of generated MoveJ waypoints
     smoothed = [found_path[0]]
@@ -319,13 +296,78 @@ def plan_collision_free_joint_path(
                 dh_table,
                 obstacles,
                 tcp_offset,
-                safety_margin_mm=safety_margin_mm,
-                link_radii=link_radii
+                safety_margin_mm=margin_mm,
+                link_radii=link_radii,
+                floor_z_mm=floor_z_mm
             ):
                 break
             next_i -= 1
         smoothed.append(found_path[next_i])
         cur_i = next_i
+    return smoothed
+
+
+def plan_collision_free_joint_path(
+    start_q: list[float],
+    goal_q: list[float],
+    dh_table: list[dict],
+    obstacles: list[dict],
+    tcp_offset: list[float] | None = None,
+    safety_margin_mm: float = 15.0,
+    max_iters: int = 2000,
+    link_radii: list[float] | None = None,
+    time_budget_sec: float = 4.0,
+    floor_z_mm: float = 5.0
+) -> dict:
+    """
+    Plans a collision-free joint-space path from start_q to goal_q using RRT-Connect
+    followed by greedy shortcut smoothing.
+    """
+    if not obstacles:
+        return {"success": True, "direct_clear": True, "path": [start_q, goal_q], "message": "Không có vật cản."}
+
+    obstacles = _prepare_obstacles(obstacles)
+
+    endpoint_margin = min(safety_margin_mm, 3.0)
+    start_full_ok = is_config_collision_free(start_q, dh_table, obstacles, tcp_offset, safety_margin_mm=safety_margin_mm, link_radii=link_radii, floor_z_mm=floor_z_mm)
+    if not start_full_ok:
+        if not is_config_collision_free(start_q, dh_table, obstacles, tcp_offset, safety_margin_mm=endpoint_margin, link_radii=link_radii, floor_z_mm=floor_z_mm):
+            return {"success": False, "direct_clear": False, "path": [], "message": "Điểm xuất phát đang va chạm với vật cản!"}
+
+    goal_full_ok = is_config_collision_free(goal_q, dh_table, obstacles, tcp_offset, safety_margin_mm=safety_margin_mm, link_radii=link_radii, floor_z_mm=floor_z_mm)
+    if not goal_full_ok:
+        if not is_config_collision_free(goal_q, dh_table, obstacles, tcp_offset, safety_margin_mm=endpoint_margin, link_radii=link_radii, floor_z_mm=floor_z_mm):
+            return {"success": False, "direct_clear": False, "path": [], "message": "Điểm đích đang va chạm với vật cản!"}
+
+    active_margin = safety_margin_mm if (start_full_ok and goal_full_ok) else endpoint_margin
+
+    # Fast check: is direct MoveJ already collision-free?
+    if is_segment_collision_free(start_q, goal_q, dh_table, obstacles, tcp_offset, safety_margin_mm=active_margin, link_radii=link_radii, floor_z_mm=floor_z_mm):
+        return {"success": True, "direct_clear": True, "path": [start_q, goal_q], "message": "Đường đi thẳng không chạm vật cản."}
+
+    limits = [
+        [float(dh_table[i].get("min_deg", -180.0)), float(dh_table[i].get("max_deg", 180.0))]
+        for i in range(6)
+    ]
+
+    qa = np.array(start_q, dtype=np.float64)
+    qb = np.array(goal_q, dtype=np.float64)
+
+    smoothed = _run_rrt_connect(qa, qb, limits, dh_table, obstacles, tcp_offset, active_margin, link_radii, max_iters, time_budget_sec, floor_z_mm)
+
+    # Automatic fallback with tighter margin/radii for narrow corridors
+    if smoothed is None:
+        fb_margin = min(active_margin, 4.0)
+        fb_radii = [max(20.0, float(r) * 0.82) for r in link_radii] if link_radii else None
+        smoothed = _run_rrt_connect(qa, qb, limits, dh_table, obstacles, tcp_offset, fb_margin, fb_radii, max_iters, min(2.5, time_budget_sec), floor_z_mm)
+
+    if smoothed is None:
+        return {
+            "success": False,
+            "direct_clear": False,
+            "path": [],
+            "message": "Không tìm thấy đường đi né vật cản khả thi (thử giảm lề an toàn hoặc dời vật cản)."
+        }
 
     rounded_path = [[round(float(v), 2) for v in q] for q in smoothed]
     return {
