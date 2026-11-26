@@ -1,7 +1,7 @@
 {
   "id": "parol6_default",
   "name": "PAROL6 Mặc Định (Chuẩn)",
-  "updated_at": "2026-11-21 16:05:31",
+  "updated_at": "2026-11-24 16:02:28",
   "dh_table": [
     {
       "joint": 1,
@@ -76,14 +76,14 @@
     {
       "joint": 6,
       "name": "J6 (Flange)",
-      "a": 0.0,
+      "a": 36.455,
       "alpha_deg": 0.0,
-      "d": 0.0,
+      "d": 0.034,
       "offset_deg": 0.0,
       "min_deg": -360.0,
       "max_deg": 360.0,
       "jx": 0.0,
-      "jy": 0.0,
+      "jy": -27.05,
       "jz": 0.0,
       "rot_axis": "x"
     }

@@ -972,21 +972,28 @@ class AppController {
       const slider = row.querySelector(`#slider-j${i}`);
       const num = row.querySelector(`#num-j${i}`);
 
-      const updateJoint = (val) => {
+      const updateJoint = (val, throttled = true) => {
         const floatVal = parseFloat(val) || 0;
         slider.value = floatVal;
         num.value = floatVal;
         const newJoints = [...this.robot.joints];
         newJoints[i] = floatVal;
         this.syncFromJoints(newJoints);
+        if (window.serialUI) {
+          window.serialUI.sendJointJog(newJoints, throttled);
+        }
       };
 
-      slider.addEventListener('input', (e) => updateJoint(e.target.value));
-      num.addEventListener('change', (e) => updateJoint(e.target.value));
+      slider.addEventListener('input', (e) => updateJoint(e.target.value, true));
+      slider.addEventListener('change', (e) => updateJoint(e.target.value, false));
+      num.addEventListener('change', (e) => updateJoint(e.target.value, false));
     }
 
     document.getElementById('btn-home-robot').onclick = () => {
       this.setJointsFromExternal([0, 0, 0, 0, 0, 0]);
+      if (window.serialUI) {
+        window.serialUI.sendJointJog([0, 0, 0, 0, 0, 0], false);
+      }
     };
   }
 

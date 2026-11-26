@@ -66,17 +66,29 @@
     <!-- CENTER: WORKSPACE ENVIRONMENT TABS -->
     <div class="workspace-tabs" id="workspace-tabs">
       <button class="ws-tab active" data-ws="ws-assembly">
-        🛠 1. Gắn STL & Model Robot
+        🛠 1. Gắn STL
       </button>
       <button class="ws-tab" data-ws="ws-dh">
-        📐 2. Bảng Thông Số DH & TCP
+        📐 2. Bảng DH & TCP
       </button>
       <button class="ws-tab" data-ws="ws-control">
-        🎮 3. Điều Khiển & Lập Trình
+        🎮 3. Điều Khiển
       </button>
       <button class="ws-tab" data-ws="ws-settings">
         ⚙️ 4. Cài Đặt
       </button>
+    </div>
+
+    <!-- LIMIT SENSOR LED INDICATOR BAR (J1 - J6) -->
+    <div id="limit-led-bar" title="Trạng thái cảm biến Limit 6 trục (Xanh = Bình thường, Đỏ = Đang kích hoạt)" style="display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(255,255,255,0.1); font-size: 10px; margin-left: 6px;">
+      <span style="color: var(--text-dim); font-weight: 600;">LIMIT:</span>
+      <span class="limit-led-item" style="display:inline-flex;align-items:center;gap:3px;"><span id="limit-led-1" style="width:9px;height:9px;border-radius:50%;background:#475569;display:inline-block;"></span>J1</span>
+      <span class="limit-led-item" style="display:inline-flex;align-items:center;gap:3px;"><span id="limit-led-2" style="width:9px;height:9px;border-radius:50%;background:#475569;display:inline-block;"></span>J2</span>
+      <span class="limit-led-item" style="display:inline-flex;align-items:center;gap:3px;"><span id="limit-led-3" style="width:9px;height:9px;border-radius:50%;background:#475569;display:inline-block;"></span>J3</span>
+      <span class="limit-led-item" style="display:inline-flex;align-items:center;gap:3px;"><span id="limit-led-4" style="width:9px;height:9px;border-radius:50%;background:#475569;display:inline-block;"></span>J4</span>
+      <span class="limit-led-item" style="display:inline-flex;align-items:center;gap:3px;"><span id="limit-led-5" style="width:9px;height:9px;border-radius:50%;background:#475569;display:inline-block;"></span>J5</span>
+      <span class="limit-led-item" style="display:inline-flex;align-items:center;gap:3px;"><span id="limit-led-6" style="width:9px;height:9px;border-radius:50%;background:#475569;display:inline-block;"></span>J6</span>
+      <button id="btn-poll-sensors" class="btn" style="padding: 1px 5px; font-size: 10px;" title="Đọc lại trạng thái cảm biến từ STM32 (M114)">🔄</button>
     </div>
 
     <!-- RIGHT: USB & E-STOP -->
@@ -356,6 +368,63 @@
               <button id="btn-reset-avoid-settings" class="btn" style="width: 100%; justify-content: center; margin-top: 4px;">
                 🔄 Khôi Phục Cài Đặt Mặc Định
               </button>
+            </div>
+          </div>
+
+          <div class="section-card" style="margin-top: 10px;">
+            <div class="section-title">
+              <span>⚙️ Tham Số Động Cơ & Cảm Biến (STM32)</span>
+            </div>
+            <div class="section-body" style="display: flex; flex-direction: column; gap: 8px; font-size: 12px;">
+              <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px;">
+                <div>
+                  <label style="font-size: 10px; color: var(--text-dim); display: block;">Tốc độ F:</label>
+                  <input type="number" id="cfg-motor-speed" class="num-input" style="width: 100%; text-align: left;" min="50" max="5000" step="50" value="1000">
+                </div>
+                <div>
+                  <label style="font-size: 10px; color: var(--text-dim); display: block;">Max step/s:</label>
+                  <input type="number" id="cfg-motor-max-steps" class="num-input" style="width: 100%; text-align: left;" min="200" max="20000" step="200" value="4000">
+                </div>
+                <div>
+                  <label style="font-size: 10px; color: var(--text-dim); display: block;">Gia tốc (step/s²):</label>
+                  <input type="number" id="cfg-motor-accel" class="num-input" style="width: 100%; text-align: left;" min="100" max="15000" step="100" value="2500">
+                </div>
+              </div>
+
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                <div>
+                  <label style="font-size: 10px; color: var(--text-dim); display: block;">Mức đọc cảm biến Limit:</label>
+                  <select id="cfg-limit-active-level" class="num-input" style="width: 100%; text-align: left;">
+                    <option value="0" selected>LOW (0V kích hoạt)</option>
+                    <option value="1">HIGH (3.3V kích hoạt)</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="font-size: 10px; color: var(--text-dim); display: block;">Mức kích chân EN:</label>
+                  <select id="cfg-en-active-level" class="num-input" style="width: 100%; text-align: left;">
+                    <option value="0" selected>LOW (Enable = 0V)</option>
+                    <option value="1">HIGH (Enable = 3.3V)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style="font-size: 11px; color: var(--text-dim); margin-top: 2px;">Số xung / vòng & Tỷ số truyền từng trục:</div>
+              <table style="width: 100%; font-size: 11px; border-collapse: collapse;">
+                <thead>
+                  <tr style="color: var(--text-dim); text-align: left; border-bottom: 1px solid rgba(255,255,255,0.1);">
+                    <th style="padding: 3px 2px;">Trục</th>
+                    <th style="padding: 3px 2px;">Xung/vòng</th>
+                    <th style="padding: 3px 2px;">Tỷ số</th>
+                    <th style="padding: 3px 2px; text-align: center;">Đảo DIR</th>
+                  </tr>
+                </thead>
+                <tbody id="cfg-axes-table-body"></tbody>
+              </table>
+
+              <div style="display: flex; gap: 6px; margin-top: 4px;">
+                <button id="btn-save-robot-settings" class="btn btn-primary" style="flex: 1; justify-content: center;">💾 Lưu Tham Số</button>
+                <button id="btn-push-stm32-settings" class="btn btn-success" style="flex: 1; justify-content: center;" title="Gửi cấu hình tốc độ, xung/vòng, mức cảm biến xuống STM32 qua USB">⚡ Nạp STM32</button>
+              </div>
             </div>
           </div>
         </div>

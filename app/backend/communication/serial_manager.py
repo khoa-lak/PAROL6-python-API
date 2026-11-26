@@ -18,6 +18,7 @@ class SerialManager:
         self.rx_thread = None
         self._stop_event = threading.Event()
         self.lock = threading.Lock()
+        self.write_lock = threading.Lock()
         self.log_history = []
 
     def log(self, direction: str, message: str):
@@ -30,11 +31,14 @@ class SerialManager:
         ports = serial.tools.list_ports.comports()
         result = []
         for p in ports:
+            desc_u = (p.description or "").upper()
+            hwid_u = (p.hwid or "").upper()
+            is_stm = ("STM" in desc_u or "VIRTUAL" in desc_u or "CDC" in desc_u or "0483" in hwid_u)
             result.append({
                 "port": p.device,
                 "description": p.description,
                 "hwid": p.hwid,
-                "is_stm32": "STM" in p.description.upper() or "VIRTUAL" in p.description.upper()
+                "is_stm32": is_stm
             })
         return result
 
@@ -44,7 +48,20 @@ class SerialManager:
                 self.disconnect()
 
             try:
-                self.ser = serial.Serial(port=port, baudrate=baudrate, timeout=1.0, write_timeout=1.0)
+                self.ser = serial.Serial(
+                    port=port,
+                    baudrate=baudrate,
+                    timeout=1.0,
+                    write_timeout=1.0,
+                    dsrdtr=False,
+                    rtscts=False
+                )
+                # STM32 USB CDC (USBSerial) requires DTR asserted by host to stream TX/RX
+                try:
+                    self.ser.dtr = True
+                    self.ser.rts = True
+                except Exception:
+                    pass
                 self.port = port
                 self.baudrate = baudrate
                 self.is_connected = True
@@ -77,7 +94,9 @@ class SerialManager:
             return False
         try:
             line_clean = line.strip() + "\n"
-            self.ser.write(line_clean.encode("utf-8"))
+            with self.write_lock:
+                self.ser.write(line_clean.encode("utf-8"))
+                self.ser.flush()
             self.log("TX", line.strip())
             return True
         except Exception as e:
@@ -134,7 +153,7 @@ class SerialManager:
                 self.rx_callbacks.append(on_ack)
                 self.send_line(cmd_str)
 
-                got_ack = ack_received.wait(timeout=5.0)
+                got_ack = ack_received.wait(timeout=30.0)
                 if on_ack in self.rx_callbacks:
                     self.rx_callbacks.remove(on_ack)
 

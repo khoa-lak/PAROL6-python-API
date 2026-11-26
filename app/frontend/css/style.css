@@ -34,23 +34,29 @@ body {
 
 /* --------- Top Application Bar (Menu + Workspace Tabs + USB) --------- */
 header {
-  height: 50px;
-  min-height: 50px;
+  height: auto;
+  min-height: 46px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  padding: 4px 10px;
   z-index: 40;
-  gap: 10px;
+  gap: 6px;
 }
 
 .header-left,
 .header-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#serial-port-select {
+  max-width: 155px;
 }
 
 .brand {
