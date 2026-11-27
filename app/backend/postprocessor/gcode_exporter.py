@@ -15,6 +15,7 @@ def export_to_gcode(waypoints: list[dict], speed: float = 1000.0, program_name: 
         "G21          ; Set units to millimeters",
         "G90          ; Absolute positioning mode",
         f"F{speed:.0f}       ; Default feedrate",
+        "M17          ; Enable all stepper motors",
         ""
     ]
 
@@ -63,7 +64,7 @@ def export_to_gcode(waypoints: list[dict], speed: float = 1000.0, program_name: 
     return "\n".join(lines)
 
 def export_to_stm32_stream(waypoints: list[dict]) -> list[str]:
-    commands = []
+    commands = ["M17"]  # Always enable stepper motors at start of trajectory
     for wp in waypoints:
         cmd_type = wp.get("type", "MoveJ").upper()
         speed = wp.get("speed", 1000)

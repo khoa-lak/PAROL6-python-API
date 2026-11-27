@@ -7,6 +7,7 @@ class SerialUI {
     this.baudSelect = document.getElementById('serial-baudrate-select');
     this.btnConnect = document.getElementById('btn-connect-usb');
     this.btnRefresh = document.getElementById('btn-refresh-ports');
+    this.btnEnable = document.getElementById('btn-toggle-enable');
     this.btnEStop = document.getElementById('btn-estop');
     this.terminal = document.getElementById('serial-terminal');
     this.manualInput = document.getElementById('manual-gcode-input');
@@ -14,6 +15,7 @@ class SerialUI {
     this.btnClearTerm = document.getElementById('btn-clear-term');
 
     this.isConnected = false;
+    this.motorsEnabled = false;
     this.sensorPollTimer = null;
     this.silentPollPending = false;
     this._jogTimer = null;
@@ -29,6 +31,7 @@ class SerialUI {
   setupListeners() {
     this.btnRefresh.onclick = () => this.refreshPorts();
     this.btnConnect.onclick = () => this.toggleConnect();
+    if (this.btnEnable) this.btnEnable.onclick = () => this.toggleMotorsEnable();
     this.btnEStop.onclick = () => this.triggerEStop();
 
     const btnPoll = document.getElementById('btn-poll-sensors');
@@ -80,6 +83,7 @@ class SerialUI {
       try {
         await fetch('/api/disconnect', { method: 'POST' });
         this.isConnected = false;
+        this.setEnableButtonState(false);
         this.stopSensorPolling();
         this.updateLimitLEDs([null, null, null, null, null, null]);
         this.btnConnect.innerText = "Kết Nối";
@@ -123,9 +127,44 @@ class SerialUI {
   async triggerEStop() {
     try {
       await fetch('/api/emergency_stop', { method: 'POST' });
+      this.setEnableButtonState(false);
       this.logMessage("ERR", "⛔ DỪNG KHẨN CẤP (E-STOP) ĐÃ ĐƯỢC KÍCH HOẠT!");
     } catch (e) {
       alert("Lỗi E-Stop: " + e.message);
+    }
+  }
+
+  setEnableButtonState(enabled) {
+    this.motorsEnabled = !!enabled;
+    if (!this.btnEnable) return;
+    if (this.motorsEnabled) {
+      this.btnEnable.innerText = '⚡ EN: BẬT';
+      this.btnEnable.classList.add('btn-success');
+      this.btnEnable.style.borderColor = '#22c55e';
+    } else {
+      this.btnEnable.innerText = '⚡ Enable';
+      this.btnEnable.classList.remove('btn-success');
+      this.btnEnable.style.borderColor = '#64748b';
+    }
+  }
+
+  async toggleMotorsEnable() {
+    if (!this.isConnected) {
+      alert('⚠️ Chưa kết nối USB STM32! Hãy chọn cổng COM và bấm Kết Nối trước.');
+      return;
+    }
+    const nextState = !this.motorsEnabled;
+    const cmd = nextState ? 'M17' : 'M18';
+    this.logMessage('TX', cmd);
+    try {
+      await fetch('/api/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: cmd })
+      });
+      this.setEnableButtonState(nextState);
+    } catch (e) {
+      alert('Lỗi bật/tắt Enable động cơ: ' + e.message);
     }
   }
 
