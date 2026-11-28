@@ -5,6 +5,7 @@
   "home_speed_pct": 30,
   "home_backoff_deg": 8,
   "home_backoff_ms": 5000,
+  "home_order": "3,2,6,5,4,1",
   "limit_active_level": 0,
   "en_active_level": 0,
   "invert_limit_led": false,

@@ -272,6 +272,15 @@
               <button id="btn-home-robot" class="btn" style="padding: 2px 6px; font-size: 10px;">🏠 Về Home</button>
             </div>
             <div class="section-body">
+              <div id="fk-step-bar" style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+                <span style="font-size: 11px; color: var(--text-dim);">Bước (°):</span>
+                <div style="display: flex; gap: 4px;">
+                  <button type="button" class="btn fk-step-btn" data-step="10" style="padding: 2px 7px; font-size: 11px;">10</button>
+                  <button type="button" class="btn btn-primary fk-step-btn" data-step="1" style="padding: 2px 7px; font-size: 11px;">1</button>
+                  <button type="button" class="btn fk-step-btn" data-step="0.1" style="padding: 2px 7px; font-size: 11px;">0.1</button>
+                  <button type="button" class="btn fk-step-btn" data-step="0.01" style="padding: 2px 7px; font-size: 11px;">0.01</button>
+                </div>
+              </div>
               <div class="slider-group" id="fk-sliders-container"></div>
             </div>
           </div>
@@ -405,6 +414,11 @@
                   <label style="font-size: 10px; color: var(--text-dim); display: block;">Timeout Back-off:</label>
                   <input type="number" id="cfg-home-backoff-ms" class="num-input" style="width: 100%; text-align: left;" min="500" max="20000" step="500" value="4000" title="Thời gian tối đa (ms) lùi thoát khỏi công tắc hành trình">
                 </div>
+              </div>
+
+              <div>
+                <label style="font-size: 10px; color: var(--text-dim); display: block;">Thứ tự về Home (1..6, cách nhau dấu phẩy):</label>
+                <input type="text" id="cfg-home-order" class="num-input" style="width: 100%; text-align: left;" value="3,2,6,5,4,1" title="VD: 3,2,6,5,4,1 (nâng J3, J2 trước; J6 trước J5; xoay đế J1 sau cùng)">
               </div>
 
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
@@ -798,7 +812,7 @@
   <script src="js/robot.js?v=2.3"></script>
   <script src="js/stl_manager.js?v=2.3"></script>
   <script src="js/trajectory.js?v=2.3"></script>
-  <script src="js/serial.js?v=2.8"></script>
-  <script src="js/app.js?v=2.4"></script>
+  <script src="js/serial.js?v=2.9"></script>
+  <script src="js/app.js?v=2.5"></script>
 </body>
 </html>

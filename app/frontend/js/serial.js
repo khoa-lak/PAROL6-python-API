@@ -323,6 +323,7 @@ class SerialUI {
       home_speed_pct: 30,
       home_backoff_deg: 2.0,
       home_backoff_ms: 4000,
+      home_order: '3,2,6,5,4,1',
       limit_active_level: 0,
       en_active_level: 0,
       invert_limit_led: false,
@@ -363,6 +364,7 @@ class SerialUI {
     const elHomePct = document.getElementById('cfg-home-speed-pct');
     const elBackoffDeg = document.getElementById('cfg-home-backoff-deg');
     const elBackoffMs = document.getElementById('cfg-home-backoff-ms');
+    const elHomeOrder = document.getElementById('cfg-home-order');
     const elLimitLvl = document.getElementById('cfg-limit-active-level');
     const elEnLvl = document.getElementById('cfg-en-active-level');
     const elInvLed = document.getElementById('cfg-invert-limit-led');
@@ -373,6 +375,7 @@ class SerialUI {
     if (elHomePct) elHomePct.value = cfg.home_speed_pct ?? 30;
     if (elBackoffDeg) elBackoffDeg.value = cfg.home_backoff_deg;
     if (elBackoffMs) elBackoffMs.value = cfg.home_backoff_ms;
+    if (elHomeOrder) elHomeOrder.value = cfg.home_order || '3,2,6,5,4,1';
     if (elLimitLvl) elLimitLvl.value = String(cfg.limit_active_level);
     if (elEnLvl) elEnLvl.value = String(cfg.en_active_level);
     if (elInvLed) elInvLed.checked = !!cfg.invert_limit_led;
@@ -385,6 +388,7 @@ class SerialUI {
       if (elHomePct && data.home_speed_pct !== undefined) elHomePct.value = data.home_speed_pct;
       if (elBackoffDeg && data.home_backoff_deg !== undefined) elBackoffDeg.value = data.home_backoff_deg;
       if (elBackoffMs && data.home_backoff_ms !== undefined) elBackoffMs.value = data.home_backoff_ms;
+      if (elHomeOrder && data.home_order !== undefined) elHomeOrder.value = data.home_order;
       if (elLimitLvl && data.limit_active_level !== undefined) elLimitLvl.value = String(data.limit_active_level);
       if (elEnLvl && data.en_active_level !== undefined) elEnLvl.value = String(data.en_active_level);
       if (elInvLed && data.invert_limit_led !== undefined) elInvLed.checked = !!data.invert_limit_led;
@@ -423,7 +427,21 @@ class SerialUI {
       }).catch(() => { });
     };
 
+    const normalizeHomeOrder = (rawStr) => {
+      const nums = String(rawStr || '').split(/[^0-9]+/).map(n => parseInt(n, 10)).filter(n => n >= 1 && n <= 6);
+      const out = [];
+      for (const n of nums) {
+        if (!out.includes(n)) out.push(n);
+      }
+      for (const fallback of [3, 2, 6, 5, 4, 1]) {
+        if (!out.includes(fallback)) out.push(fallback);
+      }
+      return out.join(',');
+    };
+
     const readFromUI = () => {
+      const normalizedOrder = normalizeHomeOrder(elHomeOrder?.value);
+      if (elHomeOrder) elHomeOrder.value = normalizedOrder;
       const next = {
         speed: Math.max(5, Math.min(200, parseFloat(elSpeed?.value ?? 100) || 100)),
         max_steps_sec: Math.max(200, parseFloat(elMax?.value ?? 4000) || 4000),
@@ -431,6 +449,7 @@ class SerialUI {
         home_speed_pct: Math.max(5, Math.min(100, parseFloat(elHomePct?.value ?? 30) || 30)),
         home_backoff_deg: Math.max(0, Math.min(45, parseFloat(elBackoffDeg?.value ?? 2.0) || 0)),
         home_backoff_ms: Math.max(500, Math.min(20000, parseInt(elBackoffMs?.value ?? '4000', 10) || 4000)),
+        home_order: normalizedOrder,
         limit_active_level: parseInt(elLimitLvl?.value ?? '0', 10) || 0,
         en_active_level: parseInt(elEnLvl?.value ?? '0', 10) || 0,
         invert_limit_led: elInvLed ? !!elInvLed.checked : false,
@@ -454,7 +473,7 @@ class SerialUI {
       }
     };
 
-    [elSpeed, elMax, elAccel, elHomePct, elBackoffDeg, elBackoffMs, elLimitLvl, elEnLvl].forEach(el => {
+    [elSpeed, elMax, elAccel, elHomePct, elBackoffDeg, elBackoffMs, elHomeOrder, elLimitLvl, elEnLvl].forEach(el => {
       if (el) el.addEventListener('change', onSettingChanged);
     });
     for (let i = 0; i < 6; i++) {
@@ -507,7 +526,8 @@ class SerialUI {
       `$CFG,LIMINV,${limInvs.join(',')}`,
       `$CFG,LEVEL,${cfg.en_active_level},${cfg.limit_active_level}`,
       `$CFG,ACCEL,${cfg.accel},${cfg.max_steps_sec}`,
-      `$CFG,HOME,${cfg.home_backoff_deg ?? 2.0},${cfg.home_backoff_ms ?? 4000},${cfg.home_speed_pct ?? 30}`
+      `$CFG,HOME,${cfg.home_backoff_deg ?? 2.0},${cfg.home_backoff_ms ?? 4000},${cfg.home_speed_pct ?? 30}`,
+      `$CFG,HORDER,${cfg.home_order || '3,2,6,5,4,1'}`
     ];
     try {
       for (const cmd of cmds) {

@@ -951,9 +951,28 @@ class AppController {
     if (!container) return;
     container.innerHTML = '';
 
+    this.fkStepSize = this.fkStepSize || 1;
+    const stepBtns = document.querySelectorAll('.fk-step-btn');
+    const applyStepToInputs = (stepVal) => {
+      this.fkStepSize = stepVal;
+      stepBtns.forEach(b => {
+        const active = parseFloat(b.dataset.step) === stepVal;
+        b.classList.toggle('btn-primary', active);
+      });
+      for (let idx = 0; idx < 6; idx++) {
+        const s = document.getElementById(`slider-j${idx}`);
+        const n = document.getElementById(`num-j${idx}`);
+        if (s) s.step = String(stepVal);
+        if (n) n.step = String(stepVal);
+      }
+    };
+    stepBtns.forEach(btn => {
+      btn.onclick = () => applyStepToInputs(parseFloat(btn.dataset.step) || 1);
+    });
+
     for (let i = 0; i < 6; i++) {
       const limits = this.robot.jointLimits[i] || [-180, 180];
-      const curVal = this.robot.joints[i] || 0;
+      const curVal = Number((this.robot.joints[i] || 0).toFixed(2));
       const row = document.createElement('div');
       row.className = 'joint-row';
       row.innerHTML = `
@@ -961,9 +980,11 @@ class AppController {
           <span>Khớp J${i + 1}</span>
           <span style="color: var(--text-dim); font-size: 11px;">[${limits[0]}° .. ${limits[1]}°]</span>
         </div>
-        <div class="slider-container">
-          <input type="range" id="slider-j${i}" min="${limits[0]}" max="${limits[1]}" step="0.5" value="${curVal}">
-          <input type="number" id="num-j${i}" class="num-input" min="${limits[0]}" max="${limits[1]}" step="0.5" value="${curVal}">
+        <div class="slider-container" style="gap: 4px;">
+          <input type="range" id="slider-j${i}" min="${limits[0]}" max="${limits[1]}" step="${this.fkStepSize}" value="${curVal}">
+          <button type="button" id="btn-jdec-${i}" class="btn" style="padding: 1px 6px; font-size: 11px; min-width: 22px; justify-content: center;" title="Giảm theo bước">−</button>
+          <input type="number" id="num-j${i}" class="num-input" style="width: 64px;" min="${limits[0]}" max="${limits[1]}" step="${this.fkStepSize}" value="${curVal}">
+          <button type="button" id="btn-jinc-${i}" class="btn" style="padding: 1px 6px; font-size: 11px; min-width: 22px; justify-content: center;" title="Tăng theo bước">+</button>
           <span style="font-size: 11px; color: var(--text-dim);">°</span>
         </div>
       `;
@@ -971,13 +992,18 @@ class AppController {
 
       const slider = row.querySelector(`#slider-j${i}`);
       const num = row.querySelector(`#num-j${i}`);
+      const btnDec = row.querySelector(`#btn-jdec-${i}`);
+      const btnInc = row.querySelector(`#btn-jinc-${i}`);
 
       const updateJoint = (val, throttled = true) => {
-        const floatVal = parseFloat(val) || 0;
-        slider.value = floatVal;
-        num.value = floatVal;
+        const parsed = parseFloat(val);
+        if (Number.isNaN(parsed)) return;
+        const clamped = Math.max(limits[0], Math.min(limits[1], parsed));
+        const cleanVal = Number(clamped.toFixed(4));
+        slider.value = cleanVal;
+        num.value = cleanVal;
         const newJoints = [...this.robot.joints];
-        newJoints[i] = floatVal;
+        newJoints[i] = cleanVal;
         this.syncFromJoints(newJoints);
         if (window.serialUI) {
           window.serialUI.sendJointJog(newJoints, throttled);
@@ -987,7 +1013,21 @@ class AppController {
       slider.addEventListener('input', (e) => updateJoint(e.target.value, true));
       slider.addEventListener('change', (e) => updateJoint(e.target.value, false));
       num.addEventListener('change', (e) => updateJoint(e.target.value, false));
+      num.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          updateJoint(num.value, false);
+        }
+      });
+      if (btnDec) {
+        btnDec.onclick = () => updateJoint((this.robot.joints[i] || 0) - this.fkStepSize, false);
+      }
+      if (btnInc) {
+        btnInc.onclick = () => updateJoint((this.robot.joints[i] || 0) + this.fkStepSize, false);
+      }
     }
+
+    applyStepToInputs(this.fkStepSize);
 
     document.getElementById('btn-home-robot').onclick = () => {
       this.setJointsFromExternal([0, 0, 0, 0, 0, 0]);
