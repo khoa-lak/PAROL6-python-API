@@ -36,7 +36,7 @@ class SerialUI {
 
     const btnPoll = document.getElementById('btn-poll-sensors');
     if (btnPoll) btnPoll.onclick = () => this.pollSensorsOnce(false);
-    
+
     this.btnManualSend.onclick = () => this.sendManualCommand();
     this.manualInput.addEventListener('keypress', (e) => {
       if (e.key === 'Enter') this.sendManualCommand();
@@ -204,7 +204,7 @@ class SerialUI {
     const line = document.createElement('div');
     line.className = 'term-line';
     const time = new Date().toTimeString().split(' ')[0];
-    
+
     let dirClass = direction.toLowerCase();
     line.innerHTML = `
       <span class="term-time">[${time}]</span>
@@ -217,10 +217,14 @@ class SerialUI {
   }
 
   updateLimitLEDs(states) {
+    const invertLed = !!this.getMotorSettings().invert_limit_led;
     for (let i = 0; i < 6; i++) {
       const el = document.getElementById(`limit-led-${i + 1}`);
       if (!el) continue;
-      const st = states[i];
+      let st = states[i];
+      if (invertLed && (st === 0 || st === 1)) {
+        st = st === 1 ? 0 : 1;
+      }
       if (st === 1) {
         el.style.background = '#ef4444';
         el.style.boxShadow = '0 0 8px #ef4444';
@@ -243,7 +247,7 @@ class SerialUI {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ command: 'M114' })
       });
-    } catch (_) {}
+    } catch (_) { }
   }
 
   startSensorPolling() {
@@ -266,9 +270,11 @@ class SerialUI {
       accel: 2500,
       limit_active_level: 0,
       en_active_level: 0,
+      invert_limit_led: false,
       ppr: [3200, 3200, 3200, 3200, 3200, 3200],
       gear: [6.4, 20.0, 18.1, 4.0, 4.0, 10.0],
-      invert: [false, false, false, false, false, false]
+      invert: [false, false, false, false, false, false],
+      invert_limit: [false, false, false, false, false, false]
     };
     try {
       const raw = localStorage.getItem('parol6_motor_settings');
@@ -289,6 +295,7 @@ class SerialUI {
           <td style="padding: 2px;"><input type="number" id="cfg-ppr-${i}" class="num-input" style="width: 66px; text-align: left;" min="200" max="51200" step="200" value="${cfg.ppr[i]}"></td>
           <td style="padding: 2px;"><input type="number" id="cfg-gear-${i}" class="num-input" style="width: 56px; text-align: left;" min="0.1" max="200" step="0.1" value="${cfg.gear[i]}"></td>
           <td style="padding: 2px; text-align: center;"><input type="checkbox" id="cfg-inv-${i}" ${cfg.invert[i] ? 'checked' : ''}></td>
+          <td style="padding: 2px; text-align: center;"><input type="checkbox" id="cfg-inv-lim-${i}" ${cfg.invert_limit && cfg.invert_limit[i] ? 'checked' : ''}></td>
         </tr>
       `).join('');
     }
@@ -298,12 +305,14 @@ class SerialUI {
     const elAccel = document.getElementById('cfg-motor-accel');
     const elLimitLvl = document.getElementById('cfg-limit-active-level');
     const elEnLvl = document.getElementById('cfg-en-active-level');
+    const elInvLed = document.getElementById('cfg-invert-limit-led');
 
     if (elSpeed) elSpeed.value = cfg.speed;
     if (elMax) elMax.value = cfg.max_steps_sec;
     if (elAccel) elAccel.value = cfg.accel;
     if (elLimitLvl) elLimitLvl.value = String(cfg.limit_active_level);
     if (elEnLvl) elEnLvl.value = String(cfg.en_active_level);
+    if (elInvLed) elInvLed.checked = !!cfg.invert_limit_led;
 
     const readFromUI = () => {
       const next = {
@@ -312,40 +321,74 @@ class SerialUI {
         accel: Math.max(100, parseFloat(elAccel?.value ?? 2500) || 2500),
         limit_active_level: parseInt(elLimitLvl?.value ?? '0', 10) || 0,
         en_active_level: parseInt(elEnLvl?.value ?? '0', 10) || 0,
-        ppr: [0,1,2,3,4,5].map(i => Math.max(200, parseFloat(document.getElementById(`cfg-ppr-${i}`)?.value ?? 3200) || 3200)),
-        gear: [0,1,2,3,4,5].map(i => Math.max(0.1, parseFloat(document.getElementById(`cfg-gear-${i}`)?.value ?? 1) || 1)),
-        invert: [0,1,2,3,4,5].map(i => !!document.getElementById(`cfg-inv-${i}`)?.checked)
+        invert_limit_led: elInvLed ? !!elInvLed.checked : false,
+        ppr: [0, 1, 2, 3, 4, 5].map(i => Math.max(200, parseFloat(document.getElementById(`cfg-ppr-${i}`)?.value ?? 3200) || 3200)),
+        gear: [0, 1, 2, 3, 4, 5].map(i => Math.max(0.1, parseFloat(document.getElementById(`cfg-gear-${i}`)?.value ?? 1) || 1)),
+        invert: [0, 1, 2, 3, 4, 5].map(i => !!document.getElementById(`cfg-inv-${i}`)?.checked),
+        invert_limit: [0, 1, 2, 3, 4, 5].map(i => !!document.getElementById(`cfg-inv-lim-${i}`)?.checked)
       };
       try {
         localStorage.setItem('parol6_motor_settings', JSON.stringify(next));
-      } catch (_) {}
+      } catch (_) { }
       return next;
     };
+
+    const onSettingChanged = () => {
+      const next = readFromUI();
+      if (this.isConnected) {
+        this.pushSettingsToSTM32(next, true);
+      }
+    };
+
+    [elSpeed, elMax, elAccel, elLimitLvl, elEnLvl].forEach(el => {
+      if (el) el.addEventListener('change', onSettingChanged);
+    });
+    for (let i = 0; i < 6; i++) {
+      ['ppr', 'gear', 'inv', 'inv-lim'].forEach(prefix => {
+        const el = document.getElementById(`cfg-${prefix}-${i}`);
+        if (el) el.addEventListener('change', onSettingChanged);
+      });
+    }
+    if (elInvLed) {
+      elInvLed.addEventListener('change', () => {
+        readFromUI();
+        if (this.isConnected && typeof this.pollSensorsOnce === 'function') {
+          this.pollSensorsOnce(true);
+        }
+      });
+    }
 
     const btnSave = document.getElementById('btn-save-robot-settings');
     if (btnSave) {
       btnSave.onclick = () => {
-        readFromUI();
+        const next = readFromUI();
+        if (this.isConnected) {
+          this.pushSettingsToSTM32(next, true);
+        }
         alert('✅ Đã lưu tham số động cơ, xung/vòng và mức cảm biến!');
       };
     }
 
     const btnPush = document.getElementById('btn-push-stm32-settings');
     if (btnPush) {
-      btnPush.onclick = () => this.pushSettingsToSTM32(readFromUI());
+      btnPush.onclick = () => this.pushSettingsToSTM32(readFromUI(), false);
     }
   }
 
-  async pushSettingsToSTM32(cfg) {
+  async pushSettingsToSTM32(cfg, silent = false) {
     if (!this.isConnected) {
-      alert('⚠️ Chưa kết nối USB STM32! Hãy kết nối cổng COM trước khi nạp tham số.');
+      if (!silent) {
+        alert('⚠️ Chưa kết nối USB STM32! Hãy kết nối cổng COM trước khi nạp tham số.');
+      }
       return;
     }
     const stepsPerDeg = cfg.ppr.map((ppr, i) => ((ppr * cfg.gear[i]) / 360.0).toFixed(4));
     const dirs = cfg.invert.map(v => (v ? 1 : 0));
+    const limInvs = (Array.isArray(cfg.invert_limit) ? cfg.invert_limit : [false, false, false, false, false, false]).map(v => (v ? 1 : 0));
     const cmds = [
       `$CFG,STEPS,${stepsPerDeg.join(',')}`,
       `$CFG,DIR,${dirs.join(',')}`,
+      `$CFG,LIMINV,${limInvs.join(',')}`,
       `$CFG,LEVEL,${cfg.en_active_level},${cfg.limit_active_level}`,
       `$CFG,ACCEL,${cfg.accel},${cfg.max_steps_sec}`
     ];
@@ -358,9 +401,13 @@ class SerialUI {
           body: JSON.stringify({ command: cmd })
         });
       }
-      alert('✅ Đã gửi cấu hình tốc độ, xung/vòng, chiều quay và mức cảm biến xuống STM32!');
+      if (!silent) {
+        alert('✅ Đã gửi cấu hình tốc độ, xung/vòng, chiều quay và mức cảm biến xuống STM32!');
+      }
     } catch (e) {
-      alert('Lỗi gửi cấu hình xuống STM32: ' + e.message);
+      if (!silent) {
+        alert('Lỗi gửi cấu hình xuống STM32: ' + e.message);
+      }
     }
   }
 
@@ -375,7 +422,7 @@ class SerialUI {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ command: cmd })
-      }).catch(() => {});
+      }).catch(() => { });
     };
 
     if (!throttled) {

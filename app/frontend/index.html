@@ -409,6 +409,11 @@
                 </div>
               </div>
 
+              <label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer;">
+                <input type="checkbox" id="cfg-invert-limit-led">
+                <span>Đảo màu đèn LIMIT trên App (Đỏ ↔ Xanh) không cần nạp lại chip</span>
+              </label>
+
               <div style="font-size: 11px; color: var(--text-dim); margin-top: 2px;">Số xung / vòng & Tỷ số truyền từng trục:</div>
               <table style="width: 100%; font-size: 11px; border-collapse: collapse;">
                 <thead>
@@ -417,6 +422,7 @@
                     <th style="padding: 3px 2px;">Xung/vòng</th>
                     <th style="padding: 3px 2px;">Tỷ số</th>
                     <th style="padding: 3px 2px; text-align: center;">Đảo DIR</th>
+                    <th style="padding: 3px 2px; text-align: center;">Đảo Limit</th>
                   </tr>
                 </thead>
                 <tbody id="cfg-axes-table-body"></tbody>
