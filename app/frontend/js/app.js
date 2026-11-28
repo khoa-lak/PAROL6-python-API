@@ -991,8 +991,8 @@ class AppController {
 
     document.getElementById('btn-home-robot').onclick = () => {
       this.setJointsFromExternal([0, 0, 0, 0, 0, 0]);
-      if (window.serialUI) {
-        window.serialUI.sendJointJog([0, 0, 0, 0, 0, 0], false);
+      if (window.serialUI && window.serialUI.isConnected) {
+        window.serialUI.homeRobot();
       }
     };
   }

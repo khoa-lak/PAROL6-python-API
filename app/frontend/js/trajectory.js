@@ -135,7 +135,7 @@ class TrajectoryManager {
   addWaypoint(type) {
     const tcp = this.robot.getTCPWorldPose();
     const joints = [...this.robot.joints];
-    const defaultSpeed = window.serialUI?.getMotorSettings?.().speed || 1000;
+    const defaultSpeed = window.serialUI?.getMotorSettings?.().speed || 100;
     
     const wp = {
       id: Date.now(),

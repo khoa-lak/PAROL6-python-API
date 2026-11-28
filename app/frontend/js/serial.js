@@ -16,6 +16,7 @@ class SerialUI {
 
     this.isConnected = false;
     this.motorsEnabled = false;
+    this.estopActive = false;
     this.sensorPollTimer = null;
     this.silentPollPending = false;
     this._jogTimer = null;
@@ -84,6 +85,7 @@ class SerialUI {
         await fetch('/api/disconnect', { method: 'POST' });
         this.isConnected = false;
         this.setEnableButtonState(false);
+        this.setEStopButtonState(false);
         this.stopSensorPolling();
         this.updateLimitLEDs([null, null, null, null, null, null]);
         this.btnConnect.innerText = "Kết Nối";
@@ -124,11 +126,48 @@ class SerialUI {
     }
   }
 
+  setEStopButtonState(active) {
+    this.estopActive = !!active;
+    if (!this.btnEStop) return;
+    if (this.estopActive) {
+      this.btnEStop.innerText = '🔓 Tắt E-STOP';
+      this.btnEStop.classList.remove('btn-danger');
+      this.btnEStop.style.background = '#d97706';
+      this.btnEStop.style.borderColor = '#f59e0b';
+      this.btnEStop.style.color = '#fff';
+      this.btnEStop.title = 'E-STOP đang kích hoạt! Bấm để tắt E-STOP (gửi M999)';
+    } else {
+      this.btnEStop.innerText = '⛔ E-STOP';
+      this.btnEStop.classList.add('btn-danger');
+      this.btnEStop.style.background = '';
+      this.btnEStop.style.borderColor = '';
+      this.btnEStop.style.color = '';
+      this.btnEStop.title = 'Dừng khẩn cấp robot!';
+    }
+  }
+
   async triggerEStop() {
+    if (this.estopActive) {
+      this.logMessage('TX', 'M999');
+      try {
+        await fetch('/api/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command: 'M999' })
+        });
+        this.setEStopButtonState(false);
+        this.logMessage('INFO', '✅ Đã tắt E-STOP (M999).');
+      } catch (e) {
+        alert('Lỗi tắt E-STOP: ' + e.message);
+      }
+      return;
+    }
+
     try {
       await fetch('/api/emergency_stop', { method: 'POST' });
       this.setEnableButtonState(false);
-      this.logMessage("ERR", "⛔ DỪNG KHẨN CẤP (E-STOP) ĐÃ ĐƯỢC KÍCH HOẠT!");
+      this.setEStopButtonState(true);
+      this.logMessage("ERR", "⛔ DỪNG KHẨN CẤP (E-STOP) ĐÃ ĐƯỢC KÍCH HOẠT! Bấm lại nút để tắt E-STOP (M999).");
     } catch (e) {
       alert("Lỗi E-Stop: " + e.message);
     }
@@ -187,6 +226,19 @@ class SerialUI {
   }
 
   logMessage(direction, msg) {
+    if (direction === 'RX' && typeof msg === 'string') {
+      if (msg.includes('INFO:HOMING_START') || msg.includes('OK:MOTORS_ON') || msg.includes('EN=1')) {
+        this.setEnableButtonState(true);
+      } else if (msg.includes('OK:MOTORS_OFF') || msg.includes('ERR:ESTOP_TRIGGERED') || msg.includes('EN=0')) {
+        this.setEnableButtonState(false);
+      }
+      if (msg.includes('ERR:ESTOP_TRIGGERED') || msg.includes('ERR:ESTOP_ACTIVE_SEND_M999')) {
+        this.setEStopButtonState(true);
+      } else if (msg.includes('OK:ESTOP_CLEARED')) {
+        this.setEStopButtonState(false);
+      }
+    }
+
     // Parse sensor status lines: "POS: ... | SENS: S1=0 S2=1 ..."
     if (direction === 'RX' && typeof msg === 'string' && msg.includes('SENS:')) {
       const states = [];
@@ -265,14 +317,18 @@ class SerialUI {
 
   getMotorSettings() {
     const defaults = {
-      speed: 1000,
+      speed: 100,
       max_steps_sec: 4000,
       accel: 2500,
+      home_speed_pct: 30,
+      home_backoff_deg: 2.0,
+      home_backoff_ms: 4000,
       limit_active_level: 0,
       en_active_level: 0,
       invert_limit_led: false,
       ppr: [3200, 3200, 3200, 3200, 3200, 3200],
       gear: [6.4, 20.0, 18.1, 4.0, 4.0, 10.0],
+      axis_speed: [2000, 2000, 2000, 2000, 2000, 2000],
       invert: [false, false, false, false, false, false],
       invert_limit: [false, false, false, false, false, false]
     };
@@ -292,8 +348,9 @@ class SerialUI {
       tbody.innerHTML = [0, 1, 2, 3, 4, 5].map(i => `
         <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
           <td style="padding: 3px 2px; font-weight: 600;">J${i + 1}</td>
-          <td style="padding: 2px;"><input type="number" id="cfg-ppr-${i}" class="num-input" style="width: 66px; text-align: left;" min="200" max="51200" step="200" value="${cfg.ppr[i]}"></td>
-          <td style="padding: 2px;"><input type="number" id="cfg-gear-${i}" class="num-input" style="width: 56px; text-align: left;" min="0.1" max="200" step="0.1" value="${cfg.gear[i]}"></td>
+          <td style="padding: 2px;"><input type="number" id="cfg-ppr-${i}" class="num-input" style="width: 58px; text-align: left;" min="200" max="51200" step="200" value="${cfg.ppr[i]}"></td>
+          <td style="padding: 2px;"><input type="number" id="cfg-gear-${i}" class="num-input" style="width: 48px; text-align: left;" min="0.1" max="200" step="0.1" value="${cfg.gear[i]}"></td>
+          <td style="padding: 2px;"><input type="number" id="cfg-spd-${i}" class="num-input" style="width: 56px; text-align: left;" min="50" max="20000" step="100" value="${(cfg.axis_speed && cfg.axis_speed[i]) || 2000}" title="Tốc độ riêng của trục J${i + 1} (step/s)"></td>
           <td style="padding: 2px; text-align: center;"><input type="checkbox" id="cfg-inv-${i}" ${cfg.invert[i] ? 'checked' : ''}></td>
           <td style="padding: 2px; text-align: center;"><input type="checkbox" id="cfg-inv-lim-${i}" ${cfg.invert_limit && cfg.invert_limit[i] ? 'checked' : ''}></td>
         </tr>
@@ -303,6 +360,9 @@ class SerialUI {
     const elSpeed = document.getElementById('cfg-motor-speed');
     const elMax = document.getElementById('cfg-motor-max-steps');
     const elAccel = document.getElementById('cfg-motor-accel');
+    const elHomePct = document.getElementById('cfg-home-speed-pct');
+    const elBackoffDeg = document.getElementById('cfg-home-backoff-deg');
+    const elBackoffMs = document.getElementById('cfg-home-backoff-ms');
     const elLimitLvl = document.getElementById('cfg-limit-active-level');
     const elEnLvl = document.getElementById('cfg-en-active-level');
     const elInvLed = document.getElementById('cfg-invert-limit-led');
@@ -310,26 +370,80 @@ class SerialUI {
     if (elSpeed) elSpeed.value = cfg.speed;
     if (elMax) elMax.value = cfg.max_steps_sec;
     if (elAccel) elAccel.value = cfg.accel;
+    if (elHomePct) elHomePct.value = cfg.home_speed_pct ?? 30;
+    if (elBackoffDeg) elBackoffDeg.value = cfg.home_backoff_deg;
+    if (elBackoffMs) elBackoffMs.value = cfg.home_backoff_ms;
     if (elLimitLvl) elLimitLvl.value = String(cfg.limit_active_level);
     if (elEnLvl) elEnLvl.value = String(cfg.en_active_level);
     if (elInvLed) elInvLed.checked = !!cfg.invert_limit_led;
 
+    const applySettingsToUI = (data) => {
+      if (!data) return;
+      if (elSpeed && data.speed !== undefined) elSpeed.value = data.speed;
+      if (elMax && data.max_steps_sec !== undefined) elMax.value = data.max_steps_sec;
+      if (elAccel && data.accel !== undefined) elAccel.value = data.accel;
+      if (elHomePct && data.home_speed_pct !== undefined) elHomePct.value = data.home_speed_pct;
+      if (elBackoffDeg && data.home_backoff_deg !== undefined) elBackoffDeg.value = data.home_backoff_deg;
+      if (elBackoffMs && data.home_backoff_ms !== undefined) elBackoffMs.value = data.home_backoff_ms;
+      if (elLimitLvl && data.limit_active_level !== undefined) elLimitLvl.value = String(data.limit_active_level);
+      if (elEnLvl && data.en_active_level !== undefined) elEnLvl.value = String(data.en_active_level);
+      if (elInvLed && data.invert_limit_led !== undefined) elInvLed.checked = !!data.invert_limit_led;
+      for (let i = 0; i < 6; i++) {
+        const p = document.getElementById(`cfg-ppr-${i}`);
+        const g = document.getElementById(`cfg-gear-${i}`);
+        const s = document.getElementById(`cfg-spd-${i}`);
+        const inv = document.getElementById(`cfg-inv-${i}`);
+        const invLim = document.getElementById(`cfg-inv-lim-${i}`);
+        if (p && Array.isArray(data.ppr) && data.ppr[i] !== undefined) p.value = data.ppr[i];
+        if (g && Array.isArray(data.gear) && data.gear[i] !== undefined) g.value = data.gear[i];
+        if (s && Array.isArray(data.axis_speed) && data.axis_speed[i] !== undefined) s.value = data.axis_speed[i];
+        if (inv && Array.isArray(data.invert) && data.invert[i] !== undefined) inv.checked = !!data.invert[i];
+        if (invLim && Array.isArray(data.invert_limit) && data.invert_limit[i] !== undefined) invLim.checked = !!data.invert_limit[i];
+      }
+    };
+
+    fetch('/api/motor_settings')
+      .then(r => r.json())
+      .then(res => {
+        if (res && res.success && res.settings) {
+          const merged = { ...this.getMotorSettings(), ...res.settings };
+          try {
+            localStorage.setItem('parol6_motor_settings', JSON.stringify(merged));
+          } catch (_) { }
+          applySettingsToUI(merged);
+        }
+      })
+      .catch(() => { });
+
+    const saveToBackend = (data) => {
+      fetch('/api/motor_settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      }).catch(() => { });
+    };
+
     const readFromUI = () => {
       const next = {
-        speed: Math.max(50, parseFloat(elSpeed?.value ?? 1000) || 1000),
+        speed: Math.max(5, Math.min(200, parseFloat(elSpeed?.value ?? 100) || 100)),
         max_steps_sec: Math.max(200, parseFloat(elMax?.value ?? 4000) || 4000),
         accel: Math.max(100, parseFloat(elAccel?.value ?? 2500) || 2500),
+        home_speed_pct: Math.max(5, Math.min(100, parseFloat(elHomePct?.value ?? 30) || 30)),
+        home_backoff_deg: Math.max(0, Math.min(45, parseFloat(elBackoffDeg?.value ?? 2.0) || 0)),
+        home_backoff_ms: Math.max(500, Math.min(20000, parseInt(elBackoffMs?.value ?? '4000', 10) || 4000)),
         limit_active_level: parseInt(elLimitLvl?.value ?? '0', 10) || 0,
         en_active_level: parseInt(elEnLvl?.value ?? '0', 10) || 0,
         invert_limit_led: elInvLed ? !!elInvLed.checked : false,
         ppr: [0, 1, 2, 3, 4, 5].map(i => Math.max(200, parseFloat(document.getElementById(`cfg-ppr-${i}`)?.value ?? 3200) || 3200)),
         gear: [0, 1, 2, 3, 4, 5].map(i => Math.max(0.1, parseFloat(document.getElementById(`cfg-gear-${i}`)?.value ?? 1) || 1)),
+        axis_speed: [0, 1, 2, 3, 4, 5].map(i => Math.max(50, parseFloat(document.getElementById(`cfg-spd-${i}`)?.value ?? 2000) || 2000)),
         invert: [0, 1, 2, 3, 4, 5].map(i => !!document.getElementById(`cfg-inv-${i}`)?.checked),
         invert_limit: [0, 1, 2, 3, 4, 5].map(i => !!document.getElementById(`cfg-inv-lim-${i}`)?.checked)
       };
       try {
         localStorage.setItem('parol6_motor_settings', JSON.stringify(next));
       } catch (_) { }
+      saveToBackend(next);
       return next;
     };
 
@@ -340,11 +454,11 @@ class SerialUI {
       }
     };
 
-    [elSpeed, elMax, elAccel, elLimitLvl, elEnLvl].forEach(el => {
+    [elSpeed, elMax, elAccel, elHomePct, elBackoffDeg, elBackoffMs, elLimitLvl, elEnLvl].forEach(el => {
       if (el) el.addEventListener('change', onSettingChanged);
     });
     for (let i = 0; i < 6; i++) {
-      ['ppr', 'gear', 'inv', 'inv-lim'].forEach(prefix => {
+      ['ppr', 'gear', 'spd', 'inv', 'inv-lim'].forEach(prefix => {
         const el = document.getElementById(`cfg-${prefix}-${i}`);
         if (el) el.addEventListener('change', onSettingChanged);
       });
@@ -383,14 +497,17 @@ class SerialUI {
       return;
     }
     const stepsPerDeg = cfg.ppr.map((ppr, i) => ((ppr * cfg.gear[i]) / 360.0).toFixed(4));
+    const axisSpeeds = (Array.isArray(cfg.axis_speed) ? cfg.axis_speed : [2000, 2000, 2000, 2000, 2000, 2000]).map(v => Math.round(v));
     const dirs = cfg.invert.map(v => (v ? 1 : 0));
     const limInvs = (Array.isArray(cfg.invert_limit) ? cfg.invert_limit : [false, false, false, false, false, false]).map(v => (v ? 1 : 0));
     const cmds = [
       `$CFG,STEPS,${stepsPerDeg.join(',')}`,
+      `$CFG,SPEED,${axisSpeeds.join(',')}`,
       `$CFG,DIR,${dirs.join(',')}`,
       `$CFG,LIMINV,${limInvs.join(',')}`,
       `$CFG,LEVEL,${cfg.en_active_level},${cfg.limit_active_level}`,
-      `$CFG,ACCEL,${cfg.accel},${cfg.max_steps_sec}`
+      `$CFG,ACCEL,${cfg.accel},${cfg.max_steps_sec}`,
+      `$CFG,HOME,${cfg.home_backoff_deg ?? 2.0},${cfg.home_backoff_ms ?? 4000},${cfg.home_speed_pct ?? 30}`
     ];
     try {
       for (const cmd of cmds) {
@@ -411,9 +528,28 @@ class SerialUI {
     }
   }
 
+  async homeRobot() {
+    if (!this.isConnected) return false;
+    const speed = this.getMotorSettings().speed || 100;
+    const cmd = `G28 F${speed}`;
+    this.logMessage('TX', cmd);
+    this.setEnableButtonState(true);
+    try {
+      await fetch('/api/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: cmd })
+      });
+      return true;
+    } catch (e) {
+      this.logMessage('ERR', 'Lỗi gửi lệnh về Home: ' + e.message);
+      return false;
+    }
+  }
+
   sendJointJog(jointsDeg, throttled = true) {
     if (!this.isConnected || !Array.isArray(jointsDeg) || jointsDeg.length < 6) return;
-    const speed = this.getMotorSettings().speed || 1000;
+    const speed = this.getMotorSettings().speed || 100;
     const cmd = `$MJ,${jointsDeg.slice(0, 6).map(v => (parseFloat(v) || 0).toFixed(2)).join(',')},${speed}`;
 
     const dispatch = () => {

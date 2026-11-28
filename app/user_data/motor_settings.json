@@ -1,0 +1,51 @@
+{
+  "speed": 200,
+  "max_steps_sec": 2000,
+  "accel": 2500,
+  "home_speed_pct": 30,
+  "home_backoff_deg": 8,
+  "home_backoff_ms": 5000,
+  "limit_active_level": 0,
+  "en_active_level": 0,
+  "invert_limit_led": false,
+  "ppr": [
+    3200,
+    3200,
+    3200,
+    3200,
+    3200,
+    3200
+  ],
+  "gear": [
+    1,
+    51,
+    13.7,
+    1,
+    1,
+    13.7
+  ],
+  "axis_speed": [
+    2000,
+    5000,
+    4000,
+    2000,
+    2000,
+    4000
+  ],
+  "invert": [
+    true,
+    false,
+    true,
+    false,
+    true,
+    false
+  ],
+  "invert_limit": [
+    true,
+    false,
+    false,
+    false,
+    false,
+    false
+  ]
+}

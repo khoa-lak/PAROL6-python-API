@@ -60,6 +60,7 @@ APP_DIR = Path(__file__).resolve().parent.parent
 USER_DATA_DIR = APP_DIR / "user_data"
 MODELS_DIR = USER_DATA_DIR / "robot_models"
 STATE_FILE = USER_DATA_DIR / "active_state.json"
+MOTOR_SETTINGS_FILE = USER_DATA_DIR / "motor_settings.json"
 
 # Legacy paths for automatic migration
 LEGACY_STL_DIR = USER_DATA_DIR / "robot_stls"
@@ -733,6 +734,28 @@ def delete_all_saved_stls():
     offsets = reset_link_offsets()
     _save_active_model_to_disk(model_id=active_id)
     return {"success": True, "link_offsets": offsets}
+
+
+@app.get("/api/motor_settings")
+def get_motor_settings_api():
+    if MOTOR_SETTINGS_FILE.exists():
+        try:
+            data = json.loads(MOTOR_SETTINGS_FILE.read_text(encoding="utf-8"))
+            return {"success": True, "settings": data}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    return {"success": True, "settings": None}
+
+
+@app.post("/api/motor_settings")
+async def save_motor_settings_api(request: Request):
+    try:
+        data = await request.json()
+        USER_DATA_DIR.mkdir(parents=True, exist_ok=True)
+        MOTOR_SETTINGS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
 
 
 # ----------------- WebSocket Real-Time Kinematics ----------------- #
