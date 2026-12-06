@@ -7,12 +7,12 @@ import copy
 import numpy as np
 
 DEFAULT_DH_TABLE_DEG = [
-    {"joint": 1, "name": "J1 (Shoulder Base)", "a": 0.0,   "alpha_deg": 90.0,  "d": 118.0, "offset_deg": 0.0,  "min_deg": -170.0, "max_deg": 170.0, "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "z"},
-    {"joint": 2, "name": "J2 (Upper Arm)",     "a": 145.0, "alpha_deg": 0.0,   "d": 0.0,   "offset_deg": 90.0, "min_deg": -100.0, "max_deg": 90.0,  "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "y"},
-    {"joint": 3, "name": "J3 (Elbow)",         "a": 0.0,   "alpha_deg": 90.0,  "d": 0.0,   "offset_deg": 0.0,  "min_deg": -150.0, "max_deg": 130.0, "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "y"},
+    {"joint": 1, "name": "J1 (Shoulder Base)", "a": 0.0,   "alpha_deg": 90.0,  "d": 118.0, "offset_deg": 0.0,  "min_deg": 0.0,    "max_deg": 300.0, "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "z"},
+    {"joint": 2, "name": "J2 (Upper Arm)",     "a": 145.0, "alpha_deg": 0.0,   "d": 0.0,   "offset_deg": 90.0, "min_deg": 0.0,    "max_deg": 130.0, "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "y"},
+    {"joint": 3, "name": "J3 (Elbow)",         "a": 0.0,   "alpha_deg": 90.0,  "d": 0.0,   "offset_deg": 0.0,  "min_deg": 0.0,    "max_deg": 200.0, "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "y"},
     {"joint": 4, "name": "J4 (Forearm)",       "a": 0.0,   "alpha_deg": -90.0, "d": 175.0, "offset_deg": 0.0,  "min_deg": -180.0, "max_deg": 180.0, "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "z"},
-    {"joint": 5, "name": "J5 (Wrist)",         "a": 0.0,   "alpha_deg": 90.0,  "d": 0.0,   "offset_deg": 0.0,  "min_deg": -105.0, "max_deg": 105.0, "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "y"},
-    {"joint": 6, "name": "J6 (Flange)",        "a": 0.0,   "alpha_deg": 0.0,   "d": 70.0,  "offset_deg": 0.0,  "min_deg": -360.0, "max_deg": 360.0, "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "z"},
+    {"joint": 5, "name": "J5 (Wrist)",         "a": 0.0,   "alpha_deg": 90.0,  "d": 0.0,   "offset_deg": 0.0,  "min_deg": 0.0,    "max_deg": 300.0, "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "y"},
+    {"joint": 6, "name": "J6 (Flange)",        "a": 0.0,   "alpha_deg": 0.0,   "d": 70.0,  "offset_deg": 0.0,  "min_deg": -180.0, "max_deg": 180.0, "jx": 0.0, "jy": 0.0, "jz": 0.0, "rot_axis": "z"},
 ]
 
 DEFAULT_LINK_OFFSETS = [

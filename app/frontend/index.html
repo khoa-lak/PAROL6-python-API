@@ -281,6 +281,10 @@
                   <button type="button" class="btn fk-step-btn" data-step="0.01" style="padding: 2px 7px; font-size: 11px;">0.01</button>
                 </div>
               </div>
+              <label style="display: flex; align-items: center; gap: 6px; font-size: 11px; cursor: pointer; margin-bottom: 8px; padding: 5px 8px; border-radius: 4px; background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.35);">
+                <input type="checkbox" id="chk-sync-hw-jog">
+                <span>🔗 Chạy thật khi kéo/chỉnh khớp (Jog vật lý)</span>
+              </label>
               <div class="slider-group" id="fk-sliders-container"></div>
             </div>
           </div>
@@ -451,6 +455,7 @@
                     <th style="padding: 3px 2px;">Xung/vòng</th>
                     <th style="padding: 3px 2px;">Tỷ số</th>
                     <th style="padding: 3px 2px;">Tốc độ</th>
+                    <th style="padding: 3px 2px;" title="Góc bù hiển thị 3D tại gốc Home 0° (-360..360)">Offset 3D</th>
                     <th style="padding: 3px 2px; text-align: center;">Đảo DIR</th>
                     <th style="padding: 3px 2px; text-align: center;">Đảo Limit</th>
                   </tr>
@@ -691,6 +696,9 @@
               <button id="btn-play-sim" class="btn btn-primary" style="flex: 1; justify-content: center;">
                 ▶ Chạy Mô Phỏng
               </button>
+              <button id="btn-play-real" class="btn btn-success" style="flex: 1; justify-content: center;" title="Chạy kịch bản đồng bộ cả 3D và cánh tay thật qua USB">
+                🤖 Chạy Thực Tế
+              </button>
               <button id="btn-auto-avoid" class="btn" style="padding: 6px 8px; border-color: #fbbf24; color: #fbbf24;" title="Tự động sinh các điểm MoveJ trung gian để cánh tay né vật thể Workcell đã import">
                 🛡 Né Vật Cản
               </button>
@@ -809,10 +817,10 @@
   </div>
 
   <script src="js/viewport.js?v=2.3"></script>
-  <script src="js/robot.js?v=2.3"></script>
+  <script src="js/robot.js?v=2.9"></script>
   <script src="js/stl_manager.js?v=2.3"></script>
-  <script src="js/trajectory.js?v=2.3"></script>
-  <script src="js/serial.js?v=2.9"></script>
-  <script src="js/app.js?v=2.5"></script>
+  <script src="js/trajectory.js?v=2.6"></script>
+  <script src="js/serial.js?v=3.4"></script>
+  <script src="js/app.js?v=3.1"></script>
 </body>
 </html>

@@ -17,6 +17,7 @@ class SerialUI {
     this.isConnected = false;
     this.motorsEnabled = false;
     this.estopActive = false;
+    this._motorSettings = null;
     this.sensorPollTimer = null;
     this.silentPollPending = false;
     this._jogTimer = null;
@@ -116,6 +117,8 @@ class SerialUI {
           this.btnConnect.classList.remove('btn-primary');
           this.btnConnect.classList.add('btn-danger');
           this.logMessage("SYS", `Đã kết nối thành công tới ${port} @ ${baud} bps`);
+          const latestCfg = await this.loadMotorSettingsFromBackend();
+          await this.pushSettingsToSTM32(latestCfg, true);
           this.startSensorPolling();
         } else {
           alert("Không thể kết nối cổng: " + (data.error || "Lỗi không xác định"));
@@ -330,15 +333,44 @@ class SerialUI {
       ppr: [3200, 3200, 3200, 3200, 3200, 3200],
       gear: [6.4, 20.0, 18.1, 4.0, 4.0, 10.0],
       axis_speed: [2000, 2000, 2000, 2000, 2000, 2000],
+      sim_home_offset: [0, 0, 0, 0, 0, 0],
       invert: [false, false, false, false, false, false],
       invert_limit: [false, false, false, false, false, false]
     };
+    if (this._motorSettings) {
+      return { ...defaults, ...this._motorSettings };
+    }
     try {
       const raw = localStorage.getItem('parol6_motor_settings');
       return raw ? { ...defaults, ...JSON.parse(raw) } : defaults;
     } catch (_) {
       return defaults;
     }
+  }
+
+  async loadMotorSettingsFromBackend() {
+    let current = this.getMotorSettings();
+    try {
+      const r = await fetch('/api/motor_settings');
+      const res = await r.json();
+      if (res && res.success && res.settings) {
+        current = { ...current, ...res.settings };
+        this._motorSettings = current;
+        try {
+          localStorage.setItem('parol6_motor_settings', JSON.stringify(current));
+        } catch (_) { }
+        if (typeof this._applySettingsToUI === 'function') {
+          this._applySettingsToUI(current);
+        }
+        if (window.app?.robot?.setSimHomeOffsets && Array.isArray(current.sim_home_offset)) {
+          window.app.robot.setSimHomeOffsets(current.sim_home_offset);
+          if (typeof window.app.syncFromJoints === 'function') {
+            window.app.syncFromJoints(window.app.robot.joints);
+          }
+        }
+      }
+    } catch (_) { }
+    return current;
   }
 
   setupMotorSettingsUI() {
@@ -349,9 +381,10 @@ class SerialUI {
       tbody.innerHTML = [0, 1, 2, 3, 4, 5].map(i => `
         <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
           <td style="padding: 3px 2px; font-weight: 600;">J${i + 1}</td>
-          <td style="padding: 2px;"><input type="number" id="cfg-ppr-${i}" class="num-input" style="width: 58px; text-align: left;" min="200" max="51200" step="200" value="${cfg.ppr[i]}"></td>
-          <td style="padding: 2px;"><input type="number" id="cfg-gear-${i}" class="num-input" style="width: 48px; text-align: left;" min="0.1" max="200" step="0.1" value="${cfg.gear[i]}"></td>
-          <td style="padding: 2px;"><input type="number" id="cfg-spd-${i}" class="num-input" style="width: 56px; text-align: left;" min="50" max="20000" step="100" value="${(cfg.axis_speed && cfg.axis_speed[i]) || 2000}" title="Tốc độ riêng của trục J${i + 1} (step/s)"></td>
+          <td style="padding: 2px;"><input type="number" id="cfg-ppr-${i}" class="num-input" style="width: 52px; text-align: left;" min="200" max="51200" step="200" value="${cfg.ppr[i]}"></td>
+          <td style="padding: 2px;"><input type="number" id="cfg-gear-${i}" class="num-input" style="width: 44px; text-align: left;" min="0.1" max="200" step="0.1" value="${cfg.gear[i]}"></td>
+          <td style="padding: 2px;"><input type="number" id="cfg-spd-${i}" class="num-input" style="width: 52px; text-align: left;" min="50" max="20000" step="100" value="${(cfg.axis_speed && cfg.axis_speed[i]) || 2000}" title="Tốc độ riêng của trục J${i + 1} (step/s)"></td>
+          <td style="padding: 2px;"><input type="number" id="cfg-sim-off-${i}" class="num-input" style="width: 50px; text-align: left;" min="-360" max="360" step="1" value="${(cfg.sim_home_offset && cfg.sim_home_offset[i]) || 0}" title="Góc bù hiển thị 3D tại gốc Home 0° cho J${i + 1}"></td>
           <td style="padding: 2px; text-align: center;"><input type="checkbox" id="cfg-inv-${i}" ${cfg.invert[i] ? 'checked' : ''}></td>
           <td style="padding: 2px; text-align: center;"><input type="checkbox" id="cfg-inv-lim-${i}" ${cfg.invert_limit && cfg.invert_limit[i] ? 'checked' : ''}></td>
         </tr>
@@ -396,28 +429,20 @@ class SerialUI {
         const p = document.getElementById(`cfg-ppr-${i}`);
         const g = document.getElementById(`cfg-gear-${i}`);
         const s = document.getElementById(`cfg-spd-${i}`);
+        const simOff = document.getElementById(`cfg-sim-off-${i}`);
         const inv = document.getElementById(`cfg-inv-${i}`);
         const invLim = document.getElementById(`cfg-inv-lim-${i}`);
         if (p && Array.isArray(data.ppr) && data.ppr[i] !== undefined) p.value = data.ppr[i];
         if (g && Array.isArray(data.gear) && data.gear[i] !== undefined) g.value = data.gear[i];
         if (s && Array.isArray(data.axis_speed) && data.axis_speed[i] !== undefined) s.value = data.axis_speed[i];
+        if (simOff && Array.isArray(data.sim_home_offset) && data.sim_home_offset[i] !== undefined) simOff.value = data.sim_home_offset[i];
         if (inv && Array.isArray(data.invert) && data.invert[i] !== undefined) inv.checked = !!data.invert[i];
         if (invLim && Array.isArray(data.invert_limit) && data.invert_limit[i] !== undefined) invLim.checked = !!data.invert_limit[i];
       }
     };
 
-    fetch('/api/motor_settings')
-      .then(r => r.json())
-      .then(res => {
-        if (res && res.success && res.settings) {
-          const merged = { ...this.getMotorSettings(), ...res.settings };
-          try {
-            localStorage.setItem('parol6_motor_settings', JSON.stringify(merged));
-          } catch (_) { }
-          applySettingsToUI(merged);
-        }
-      })
-      .catch(() => { });
+    this._applySettingsToUI = applySettingsToUI;
+    this.loadMotorSettingsFromBackend();
 
     const saveToBackend = (data) => {
       fetch('/api/motor_settings', {
@@ -456,9 +481,11 @@ class SerialUI {
         ppr: [0, 1, 2, 3, 4, 5].map(i => Math.max(200, parseFloat(document.getElementById(`cfg-ppr-${i}`)?.value ?? 3200) || 3200)),
         gear: [0, 1, 2, 3, 4, 5].map(i => Math.max(0.1, parseFloat(document.getElementById(`cfg-gear-${i}`)?.value ?? 1) || 1)),
         axis_speed: [0, 1, 2, 3, 4, 5].map(i => Math.max(50, parseFloat(document.getElementById(`cfg-spd-${i}`)?.value ?? 2000) || 2000)),
+        sim_home_offset: [0, 1, 2, 3, 4, 5].map(i => Math.max(-360, Math.min(360, parseFloat(document.getElementById(`cfg-sim-off-${i}`)?.value ?? 0) || 0))),
         invert: [0, 1, 2, 3, 4, 5].map(i => !!document.getElementById(`cfg-inv-${i}`)?.checked),
         invert_limit: [0, 1, 2, 3, 4, 5].map(i => !!document.getElementById(`cfg-inv-lim-${i}`)?.checked)
       };
+      this._motorSettings = next;
       try {
         localStorage.setItem('parol6_motor_settings', JSON.stringify(next));
       } catch (_) { }
@@ -481,6 +508,20 @@ class SerialUI {
         const el = document.getElementById(`cfg-${prefix}-${i}`);
         if (el) el.addEventListener('change', onSettingChanged);
       });
+      const elSimOff = document.getElementById(`cfg-sim-off-${i}`);
+      if (elSimOff) {
+        const update3DPreview = () => {
+          const offsets = [0, 1, 2, 3, 4, 5].map(idx => Math.max(-360, Math.min(360, parseFloat(document.getElementById(`cfg-sim-off-${idx}`)?.value ?? 0) || 0)));
+          if (window.app?.robot?.setSimHomeOffsets) {
+            window.app.robot.setSimHomeOffsets(offsets);
+          }
+        };
+        elSimOff.addEventListener('input', update3DPreview);
+        elSimOff.addEventListener('change', () => {
+          update3DPreview();
+          readFromUI();
+        });
+      }
     }
     if (elInvLed) {
       elInvLed.addEventListener('change', () => {
@@ -570,7 +611,10 @@ class SerialUI {
   sendJointJog(jointsDeg, throttled = true) {
     if (!this.isConnected || !Array.isArray(jointsDeg) || jointsDeg.length < 6) return;
     const speed = this.getMotorSettings().speed || 100;
-    const cmd = `$MJ,${jointsDeg.slice(0, 6).map(v => (parseFloat(v) || 0).toFixed(2)).join(',')},${speed}`;
+    // J1, J3, J5 move in physical negative direction from Home 0°, mapped from App '+' values
+    const APP_TO_HW_SIGN = [-1, 1, -1, 1, -1, 1];
+    const hwJoints = jointsDeg.slice(0, 6).map((v, idx) => ((parseFloat(v) || 0) * APP_TO_HW_SIGN[idx]).toFixed(2));
+    const cmd = `$MJ,${hwJoints.join(',')},${speed}`;
 
     const dispatch = () => {
       this._lastJogSentAt = Date.now();

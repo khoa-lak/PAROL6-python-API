@@ -1,7 +1,7 @@
 {
   "id": "parol6_default",
   "name": "PAROL6 Mặc Định (Chuẩn)",
-  "updated_at": "2026-11-27 17:41:10",
+  "updated_at": "2026-12-04 19:21:31",
   "dh_table": [
     {
       "joint": 1,
@@ -9,9 +9,9 @@
       "a": 23.421,
       "alpha_deg": 90.0,
       "d": 61.5,
-      "offset_deg": 0.0,
-      "min_deg": -170.0,
-      "max_deg": 170.0,
+      "offset_deg": 90.0,
+      "min_deg": 0.0,
+      "max_deg": 300.0,
       "jx": 0.0,
       "jy": 0.0,
       "jz": 0.0,
@@ -24,8 +24,8 @@
       "alpha_deg": 0.0,
       "d": 37.0,
       "offset_deg": 90.0,
-      "min_deg": -100.0,
-      "max_deg": 90.0,
+      "min_deg": 0.0,
+      "max_deg": 130.0,
       "jx": 0.0,
       "jy": 0.0,
       "jz": 39.0,
@@ -38,8 +38,8 @@
       "alpha_deg": 0.0,
       "d": -2.0,
       "offset_deg": 0.0,
-      "min_deg": -150.0,
-      "max_deg": 130.0,
+      "min_deg": 0.0,
+      "max_deg": 200.0,
       "jx": 0.0,
       "jy": 0.0,
       "jz": 0.0,
@@ -66,8 +66,8 @@
       "alpha_deg": 0.0,
       "d": 26.15,
       "offset_deg": 90.0,
-      "min_deg": -105.0,
-      "max_deg": 105.0,
+      "min_deg": 0.0,
+      "max_deg": 300.0,
       "jx": 0.0,
       "jy": 0.0,
       "jz": -182.05,
@@ -80,8 +80,8 @@
       "alpha_deg": 0.0,
       "d": 0.034,
       "offset_deg": 0.0,
-      "min_deg": -360.0,
-      "max_deg": 360.0,
+      "min_deg": -180.0,
+      "max_deg": 180.0,
       "jx": 0.0,
       "jy": -27.05,
       "jz": 0.0,
@@ -286,125 +286,142 @@
   ],
   "waypoints": [
     {
-      "id": 1795776040573,
+      "id": 1796386836058,
       "type": "MoveL",
       "joints": [
-        -4.5,
-        51,
+        74,
+        31,
+        39,
+        102,
+        90,
+        89
+      ],
+      "cartesian": {
+        "x": 186.1,
+        "y": 0.83,
+        "z": 261.96
+      },
+      "orientation": {
+        "roll": 74.93,
+        "pitch": 5.17,
+        "yaw": -25.77
+      },
+      "speed": 200
+    },
+    {
+      "id": 1796386845090,
+      "type": "MoveL",
+      "joints": [
+        141,
+        66,
+        39,
+        102,
+        90,
+        89
+      ],
+      "cartesian": {
+        "x": 104.2,
+        "y": -226.4,
+        "z": 139.99
+      },
+      "orientation": {
+        "roll": 146.21,
+        "pitch": -81.04,
+        "yaw": -35.95
+      },
+      "speed": 200
+    },
+    {
+      "id": 1796386853420,
+      "type": "MoveL",
+      "joints": [
+        141,
+        66,
+        0,
+        102,
+        90,
+        89
+      ],
+      "cartesian": {
+        "x": 40.25,
+        "y": -111.03,
+        "z": 45.01
+      },
+      "orientation": {
+        "roll": -165.11,
+        "pitch": -104.26,
+        "yaw": -39.06
+      },
+      "speed": 200
+    },
+    {
+      "id": 1796386862600,
+      "type": "MoveL",
+      "joints": [
+        177,
+        21,
+        0,
+        102,
+        90,
+        89
+      ],
+      "cartesian": {
+        "x": -34.15,
+        "y": -125.33,
+        "z": 127.16
+      },
+      "orientation": {
+        "roll": 147.25,
+        "pitch": -100.82,
+        "yaw": -4.93
+      },
+      "speed": 200
+    },
+    {
+      "id": 1796386882580,
+      "type": "MoveL",
+      "joints": [
+        0,
+        94,
+        64,
+        102,
+        90,
+        89
+      ],
+      "cartesian": {
+        "x": 74.21,
+        "y": 313.62,
+        "z": 97.08
+      },
+      "orientation": {
+        "roll": 23.83,
+        "pitch": 78.93,
+        "yaw": 1.66
+      },
+      "speed": 200
+    },
+    {
+      "id": 1796386891640,
+      "type": "MoveL",
+      "joints": [
+        0,
+        0,
         0,
         0,
         0,
         0
       ],
       "cartesian": {
-        "x": 386.88,
-        "y": -59.49,
-        "z": -3.68
+        "x": -79.6,
+        "y": 5.01,
+        "z": 211.44
       },
       "orientation": {
-        "roll": 0,
-        "pitch": 51,
-        "yaw": -4.5
-      },
-      "speed": 1000
-    },
-    {
-      "id": 1795776042606,
-      "type": "Gripper",
-      "state": "OPEN",
-      "pin": 1
-    },
-    {
-      "id": 1795776048238,
-      "type": "MoveL",
-      "joints": [
-        -4.5,
-        -9,
-        0,
-        0,
-        0,
-        0
-      ],
-      "cartesian": {
-        "x": 293.92,
-        "y": -52.17,
-        "z": 366.18
-      },
-      "orientation": {
-        "roll": 0,
-        "pitch": -9,
-        "yaw": -4.5
-      },
-      "speed": 1000
-    },
-    {
-      "id": 1795776060438,
-      "type": "MoveL",
-      "joints": [
-        -1.5,
-        26.5,
-        0,
-        0,
-        0,
-        0
-      ],
-      "cartesian": {
-        "x": 399.62,
-        "y": -39.42,
-        "z": 157.87
-      },
-      "orientation": {
-        "roll": 0,
-        "pitch": 26.5,
-        "yaw": -1.5
-      },
-      "speed": 1000
-    },
-    {
-      "id": 1795776066213,
-      "type": "MoveL",
-      "joints": [
-        131.5,
-        26.5,
-        0,
-        0,
-        0,
-        0
-      ],
-      "cartesian": {
-        "x": -243.71,
-        "y": 319.15,
-        "z": 157.87
-      },
-      "orientation": {
-        "roll": -180,
-        "pitch": -153.5,
-        "yaw": 48.5
-      },
-      "speed": 1000
-    },
-    {
-      "id": 1795776070685,
-      "type": "MoveL",
-      "joints": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ],
-      "cartesian": {
-        "x": 335.3,
-        "y": -28.95,
-        "z": 320.1
-      },
-      "orientation": {
-        "roll": 0,
-        "pitch": 0,
+        "roll": 90,
+        "pitch": -155,
         "yaw": 0
       },
-      "speed": 1000
+      "speed": 200
     }
   ],
   "saved_trajectories": [

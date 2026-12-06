@@ -15,17 +15,18 @@ class RobotModel {
   constructor(scene) {
     this.scene = scene;
     this.joints = [0, 0, 0, 0, 0, 0];
+    this.simHomeOffsets = [0, 0, 0, 0, 0, 0];
     this.tcpOffset = { x: 0, y: 0, z: 65, roll: 0, pitch: 0, yaw: 0 };
     this.selectedLinkIndex = -1;
     this.showDHJointFrames = false;
 
     this.dhTable = [
-      { joint: 1, name: "J1 (Shoulder Base)", a: 0.0,   alpha_deg: 90.0,  d: 118.0, offset_deg: 0.0,  min_deg: -170.0, max_deg: 170.0, rot_axis: "z" },
-      { joint: 2, name: "J2 (Upper Arm)",     a: 145.0, alpha_deg: 0.0,   d: 0.0,   offset_deg: 90.0, min_deg: -100.0, max_deg: 90.0,  rot_axis: "y" },
-      { joint: 3, name: "J3 (Elbow)",         a: 0.0,   alpha_deg: 90.0,  d: 0.0,   offset_deg: 0.0,  min_deg: -150.0, max_deg: 130.0, rot_axis: "y" },
+      { joint: 1, name: "J1 (Shoulder Base)", a: 0.0,   alpha_deg: 90.0,  d: 118.0, offset_deg: 0.0,  min_deg: 0.0,    max_deg: 300.0, rot_axis: "z" },
+      { joint: 2, name: "J2 (Upper Arm)",     a: 145.0, alpha_deg: 0.0,   d: 0.0,   offset_deg: 90.0, min_deg: 0.0,    max_deg: 130.0, rot_axis: "y" },
+      { joint: 3, name: "J3 (Elbow)",         a: 0.0,   alpha_deg: 90.0,  d: 0.0,   offset_deg: 0.0,  min_deg: 0.0,    max_deg: 200.0, rot_axis: "y" },
       { joint: 4, name: "J4 (Forearm)",       a: 0.0,   alpha_deg: -90.0, d: 175.0, offset_deg: 0.0,  min_deg: -180.0, max_deg: 180.0, rot_axis: "z" },
-      { joint: 5, name: "J5 (Wrist)",         a: 0.0,   alpha_deg: 90.0,  d: 0.0,   offset_deg: 0.0,  min_deg: -105.0, max_deg: 105.0, rot_axis: "y" },
-      { joint: 6, name: "J6 (Flange)",        a: 0.0,   alpha_deg: 0.0,   d: 70.0,  offset_deg: 0.0,  min_deg: -360.0, max_deg: 360.0, rot_axis: "z" }
+      { joint: 5, name: "J5 (Wrist)",         a: 0.0,   alpha_deg: 90.0,  d: 0.0,   offset_deg: 0.0,  min_deg: 0.0,    max_deg: 300.0, rot_axis: "y" },
+      { joint: 6, name: "J6 (Flange)",        a: 0.0,   alpha_deg: 0.0,   d: 70.0,  offset_deg: 0.0,  min_deg: -180.0, max_deg: 180.0, rot_axis: "z" }
     ];
 
     this.linkOffsets = [
@@ -202,14 +203,14 @@ class RobotModel {
     const savedJoints = [...this.joints];
     const jNodes = [this.j1Node, this.j2Node, this.j3Node, this.j4Node, this.j5Node, this.j6Node];
     for (let i = 0; i < 6; i++) {
-      this._applyJointNodeRotation(jNodes[i], i, 0);
+      this._applyJointNodeRotation(jNodes[i], i, 0, false);
     }
     this.root.updateMatrixWorld(true);
 
     const homeMat = this.parentNodes[linkIndex].matrixWorld.clone();
 
     for (let i = 0; i < 6; i++) {
-      this._applyJointNodeRotation(jNodes[i], i, savedJoints[i] || 0);
+      this._applyJointNodeRotation(jNodes[i], i, savedJoints[i] || 0, true);
     }
     this.root.updateMatrixWorld(true);
 
@@ -732,20 +733,32 @@ class RobotModel {
     return group;
   }
 
-  _applyJointNodeRotation(node, jointIdx, angleDeg) {
+  _applyJointNodeRotation(node, jointIdx, angleDeg, includeSimOffset = true) {
     const r = (deg) => THREE.MathUtils.degToRad(deg);
     const defaultAxes = ["z", "y", "y", "z", "y", "z"];
 
     const row = this.dhTable[jointIdx] || {};
     const axis = (row.rot_axis || defaultAxes[jointIdx]).toLowerCase();
+    const offset = includeSimOffset ? (this.simHomeOffsets?.[jointIdx] || 0) : 0;
+    const invertSimJoint = (jointIdx === 2 || jointIdx === 3 || jointIdx === 4);
+    const directedAngle = invertSimJoint ? -(angleDeg || 0) : (angleDeg || 0);
+    const totalDeg = directedAngle + offset;
+    const simAngleDeg = (jointIdx === 0) ? -totalDeg : totalDeg;
 
-    // Rotate cleanly around the joint's configured axis by angleDeg (Home 0° = exact assembled STL pose)
+    // Rotate cleanly around the joint's configured axis by simAngleDeg (Home 0° = exact assembled STL pose)
     if (axis === "x") {
-      node.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), r(angleDeg));
+      node.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), r(simAngleDeg));
     } else if (axis === "y") {
-      node.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, -1), r(angleDeg));
+      node.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, -1), r(simAngleDeg));
     } else {
-      node.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r(angleDeg));
+      node.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r(simAngleDeg));
+    }
+  }
+
+  setSimHomeOffsets(offsets) {
+    if (Array.isArray(offsets) && offsets.length >= 6) {
+      this.simHomeOffsets = offsets.slice(0, 6).map(v => parseFloat(v) || 0);
+      this.setJointAngles(this.joints);
     }
   }
 

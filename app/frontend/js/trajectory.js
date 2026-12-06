@@ -27,7 +27,9 @@ class TrajectoryManager {
       }
     };
 
-    document.getElementById('btn-play-sim').onclick = () => this.toggleSimulation();
+    document.getElementById('btn-play-sim').onclick = () => this.toggleSimulation(false);
+    const btnPlayReal = document.getElementById('btn-play-real');
+    if (btnPlayReal) btnPlayReal.onclick = () => this.toggleSimulation(true);
     document.getElementById('btn-export-gcode').onclick = () => this.exportGCodeFile();
     document.getElementById('btn-stream-usb').onclick = () => this.streamToUSB();
     const btnAvoid = document.getElementById('btn-auto-avoid');
@@ -447,15 +449,23 @@ class TrajectoryManager {
     this.updateListUI();
   }
 
-  async toggleSimulation() {
+  async toggleSimulation(realMode = false) {
+    const btnSim = document.getElementById('btn-play-sim');
+    const btnReal = document.getElementById('btn-play-real');
     if (this.isPlaying) {
       this.isPlaying = false;
-      document.getElementById('btn-play-sim').innerText = "▶ Chạy Mô Phỏng 3D";
+      if (btnSim) btnSim.innerText = "▶ Chạy Mô Phỏng 3D";
+      if (btnReal) btnReal.innerText = "🤖 Chạy Thực Tế";
       return;
     }
 
     if (this.waypoints.length < 2) {
       alert("Cần tối thiểu 2 điểm để mô phỏng đường đi!");
+      return;
+    }
+
+    if (realMode && (!window.serialUI || !window.serialUI.isConnected)) {
+      alert("⚠️ Chưa kết nối USB STM32! Hãy kết nối cổng COM trước khi bấm Chạy Thực Tế.");
       return;
     }
 
@@ -470,7 +480,12 @@ class TrajectoryManager {
     }
 
     this.isPlaying = true;
-    document.getElementById('btn-play-sim').innerText = "⏹ Dừng Mô Phỏng";
+    if (realMode) {
+      if (btnReal) btnReal.innerText = "⏹ Dừng Thực Tế";
+      if (window.serialUI) window.serialUI.setEnableButtonState(true);
+    } else if (btnSim) {
+      btnSim.innerText = "⏹ Dừng Mô Phỏng";
+    }
 
     for (let i = 0; i < this.waypoints.length; i++) {
       if (!this.isPlaying) break;
@@ -481,34 +496,67 @@ class TrajectoryManager {
 
       const wp = this.waypoints[i];
       if (wp.joints) {
-        await this.animateInterpolation(this.robot.joints, wp.joints, 30);
+        if (realMode && window.serialUI && window.serialUI.isConnected) {
+          window.serialUI.sendJointJog(wp.joints, false);
+        }
+        await this.animateInterpolation(this.robot.joints, wp.joints, 30, realMode);
       } else if (wp.type === 'Wait') {
         await new Promise(r => setTimeout(r, wp.delay_ms));
       }
     }
 
     this.isPlaying = false;
-    document.getElementById('btn-play-sim').innerText = "▶ Chạy Mô Phỏng 3D";
+    if (btnSim) btnSim.innerText = "▶ Chạy Mô Phỏng 3D";
+    if (btnReal) btnReal.innerText = "🤖 Chạy Thực Tế";
     document.querySelectorAll('.waypoint-item').forEach(el => el.classList.remove('active'));
   }
 
-  animateInterpolation(startQ, endQ, steps) {
+  computeMoveDurationMs(startQ, endQ) {
+    const cfg = window.serialUI?.getMotorSettings?.() || {};
+    const fScale = Math.max(0.05, Math.min(3.0, (cfg.speed || 100) / 100.0));
+    const hardCap = Math.min(cfg.max_steps_sec || 4000, 24000);
+    let durationSec = 0;
+
+    for (let k = 0; k < 6; k++) {
+      const deltaDeg = Math.abs((endQ[k] || 0) - (startQ[k] || 0));
+      if (deltaDeg <= 0.001) continue;
+      const ppr = cfg.ppr?.[k] || 3200;
+      const gear = cfg.gear?.[k] || 1;
+      const deltaSteps = (deltaDeg * ppr * gear) / 360.0;
+      const baseSpd = cfg.axis_speed?.[k] || 2000;
+      const effSpeed = Math.max(50, Math.min(hardCap, baseSpd * fScale));
+      const t = deltaSteps / effSpeed;
+      if (t > durationSec) durationSec = t;
+    }
+    return durationSec * 1000.0;
+  }
+
+  animateInterpolation(startQ, endQ, steps = 30, realMode = false) {
+    const computedMs = this.computeMoveDurationMs(startQ, endQ);
+    const durationMs = realMode
+      ? Math.max(150, computedMs * 1.05 + 80)
+      : Math.max(250, computedMs || steps * 25);
+
     return new Promise((resolve) => {
-      let currentStep = 0;
-      const interval = setInterval(() => {
-        if (!this.isPlaying || currentStep >= steps) {
-          clearInterval(interval);
+      const startTime = performance.now();
+      const stepFrame = () => {
+        if (!this.isPlaying) {
+          resolve();
+          return;
+        }
+        const elapsed = performance.now() - startTime;
+        const t = Math.min(1.0, elapsed / durationMs);
+        if (t >= 1.0) {
           window.app.setJointsFromExternal(endQ);
           resolve();
           return;
         }
-
-        const t = currentStep / steps;
-        const s = 10 * Math.pow(t, 3) - 15 * Math.pow(t, 4) + 6 * Math.pow(t, 5);
-        const interpQ = startQ.map((q, i) => q + s * (endQ[i] - q));
+        const s = realMode ? t : (10 * Math.pow(t, 3) - 15 * Math.pow(t, 4) + 6 * Math.pow(t, 5));
+        const interpQ = startQ.map((q, i) => q + s * ((endQ[i] || 0) - (q || 0)));
         window.app.setJointsFromExternal(interpQ);
-        currentStep++;
-      }, 25);
+        requestAnimationFrame(stepFrame);
+      };
+      requestAnimationFrame(stepFrame);
     });
   }
 
@@ -549,11 +597,17 @@ class TrajectoryManager {
 
     if (!confirm("Bắt đầu truyền toàn bộ kịch bản xuống vi điều khiển STM32 qua USB?")) return;
 
+    const APP_TO_HW_SIGN = [-1, 1, -1, 1, -1, 1];
+    const hwWaypoints = this.waypoints.map(wp => ({
+      ...wp,
+      joints: Array.isArray(wp.joints) ? wp.joints.map((v, idx) => (parseFloat(v) || 0) * (APP_TO_HW_SIGN[idx] ?? 1)) : wp.joints
+    }));
+
     try {
       const res = await fetch('/api/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ waypoints: this.waypoints, mode: 'gcode' })
+        body: JSON.stringify({ waypoints: hwWaypoints, mode: 'gcode' })
       });
       const data = await res.json();
       if (data.success) {

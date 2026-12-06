@@ -1,11 +1,11 @@
 {
-  "speed": 200,
-  "max_steps_sec": 2000,
-  "accel": 2500,
+  "speed": 50,
+  "max_steps_sec": 500,
+  "accel": 200,
   "home_speed_pct": 30,
   "home_backoff_deg": 8,
   "home_backoff_ms": 5000,
-  "home_order": "3,2,6,5,4,1",
+  "home_order": "2,3,6,5,4,1",
   "limit_active_level": 0,
   "en_active_level": 0,
   "invert_limit_led": false,
@@ -18,11 +18,11 @@
     3200
   ],
   "gear": [
-    1,
+    4.83,
     51,
-    13.7,
-    1,
-    1,
+    54.8,
+    4.375,
+    3.75,
     13.7
   ],
   "axis_speed": [
@@ -33,12 +33,20 @@
     2000,
     4000
   ],
+  "sim_home_offset": [
+    -80,
+    -70,
+    70,
+    90,
+    125,
+    0
+  ],
   "invert": [
-    true,
     false,
-    true,
     false,
-    true,
+    false,
+    false,
+    false,
     false
   ],
   "invert_limit": [

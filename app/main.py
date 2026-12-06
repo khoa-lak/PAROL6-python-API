@@ -77,7 +77,7 @@ def main():
             confirm_close=False,
             text_select=True
         )
-        webview.start(debug=False)
+        webview.start(debug=True)
         safe_print("[GUI] Application closed.")
         sys.exit(0)
 

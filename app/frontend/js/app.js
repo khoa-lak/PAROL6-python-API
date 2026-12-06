@@ -14,6 +14,7 @@ class AppController {
   constructor() {
     this.viewport = new Viewport3D('viewport-canvas');
     this.robot = new RobotModel(this.viewport.scene);
+    window.app = this;
 
     this.activeWorkspace = 'ws-assembly';
     this.selectedTargetType = null; // 'robot_link' | 'workcell' | null
@@ -54,8 +55,18 @@ class AppController {
     this.renderDHEditorTable();
     this.syncFromJoints([0, 0, 0, 0, 0, 0]);
 
-    // Auto-load active Robot Arm Model from backend
-    this.stlManager.loadSavedProfileFromServer();
+    // Auto-load active Robot Arm Model + motor settings from backend, then apply saved 3D Home offsets
+    Promise.all([
+      Promise.resolve(this.stlManager.loadSavedProfileFromServer()),
+      Promise.resolve(this.serialUI?.loadMotorSettingsFromBackend?.())
+    ]).then(([, cfg]) => {
+      const offsets = cfg?.sim_home_offset || this.serialUI?.getMotorSettings?.()?.sim_home_offset;
+      if (Array.isArray(offsets) && offsets.length >= 6) {
+        this.robot.setSimHomeOffsets(offsets);
+        this.syncFromJoints(this.robot.joints);
+        this.serialUI?.logMessage?.('SYS', `Đã áp dụng Offset 3D: [${offsets.join(', ')}]`);
+      }
+    });
   }
 
   updatePickableObjects() {
@@ -1005,7 +1016,8 @@ class AppController {
         const newJoints = [...this.robot.joints];
         newJoints[i] = cleanVal;
         this.syncFromJoints(newJoints);
-        if (window.serialUI) {
+        const chkSyncHw = document.getElementById('chk-sync-hw-jog');
+        if (window.serialUI && chkSyncHw && chkSyncHw.checked) {
           window.serialUI.sendJointJog(newJoints, throttled);
         }
       };
@@ -1029,9 +1041,20 @@ class AppController {
 
     applyStepToInputs(this.fkStepSize);
 
+    try {
+      const motorCfg = window.serialUI?.getMotorSettings?.();
+      const savedSimHome = (Array.isArray(motorCfg?.sim_home_offset) && motorCfg.sim_home_offset.length >= 6)
+        ? motorCfg.sim_home_offset
+        : null;
+      if (savedSimHome) {
+        this.robot.setSimHomeOffsets(savedSimHome);
+      }
+    } catch (_) { }
+
     document.getElementById('btn-home-robot').onclick = () => {
       this.setJointsFromExternal([0, 0, 0, 0, 0, 0]);
-      if (window.serialUI && window.serialUI.isConnected) {
+      const chkSyncHw = document.getElementById('chk-sync-hw-jog');
+      if (window.serialUI && window.serialUI.isConnected && chkSyncHw && chkSyncHw.checked) {
         window.serialUI.homeRobot();
       }
     };
